@@ -1,15 +1,22 @@
 import 'package:flutter/material.dart';
 import '../core/theme.dart';
 import '../services/app_update_service.dart';
+import '../services/auth_service.dart';
 import '../services/lichngaytot_service.dart';
 import '../services/user_profile_service.dart';
 import '../widgets/birth_profile_dialog.dart';
 import 'category_feed_screen.dart';
+import 'login_screen.dart';
 
 class ExploreScreen extends StatelessWidget {
   final UserProfileService profileService;
+  final AuthService authService;
 
-  const ExploreScreen({super.key, required this.profileService});
+  const ExploreScreen({
+    super.key,
+    required this.profileService,
+    required this.authService,
+  });
 
   static const List<Map<String, String>> _zodiacSigns = [
     {'name': 'Bạch Dương', 'date': '21/3 - 19/4', 'icon': '♈'},
@@ -75,6 +82,65 @@ class ExploreScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(14),
         children: [
+          // Account Login Card (lichngaytot.com)
+          AnimatedBuilder(
+            animation: authService,
+            builder: (ctx, _) {
+              final loggedIn = authService.isLoggedIn;
+              return Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppTheme.borderGray),
+                ),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      backgroundColor: loggedIn ? AppTheme.goodBg : AppTheme.blushPink,
+                      child: Icon(
+                        loggedIn ? Icons.verified_user : Icons.login,
+                        color: loggedIn ? AppTheme.goodGreen : AppTheme.primaryRed,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            loggedIn ? 'Tài khoản LịchNgàyTỐT' : 'Đăng nhập LịchNgàyTỐT',
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                          ),
+                          Text(
+                            loggedIn ? authService.email : 'Kết nối tài khoản từ lichngaytot.com',
+                            style: const TextStyle(fontSize: 12.5, color: AppTheme.textMuted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (loggedIn)
+                      OutlinedButton(
+                        onPressed: () => authService.logout(),
+                        child: const Text('Đăng xuất', style: TextStyle(color: AppTheme.primaryRed)),
+                      )
+                    else
+                      FilledButton(
+                        style: FilledButton.styleFrom(backgroundColor: AppTheme.primaryRed),
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => LoginScreen(authService: authService)),
+                        ),
+                        child: const Text('Đăng nhập'),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
+
           // Profile Card
           AnimatedBuilder(
             animation: profileService,

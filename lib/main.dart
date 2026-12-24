@@ -6,19 +6,31 @@ import 'screens/home_screen.dart';
 import 'screens/phong_thuy_screen.dart';
 import 'screens/tu_vi_screen.dart';
 import 'services/app_update_service.dart';
+import 'services/auth_service.dart';
+import 'services/lichngaytot_service.dart';
 import 'services/user_profile_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final profileService = UserProfileService();
-  await profileService.load();
-  runApp(LichNgayTotApp(profileService: profileService));
+  final authService = AuthService();
+  await Future.wait([profileService.load(), authService.load()]);
+  LichNgayTotService.sessionCookie = authService.sessionCookie;
+  authService.addListener(() {
+    LichNgayTotService.sessionCookie = authService.sessionCookie;
+  });
+  runApp(LichNgayTotApp(profileService: profileService, authService: authService));
 }
 
 class LichNgayTotApp extends StatelessWidget {
   final UserProfileService profileService;
+  final AuthService authService;
 
-  const LichNgayTotApp({super.key, required this.profileService});
+  const LichNgayTotApp({
+    super.key,
+    required this.profileService,
+    required this.authService,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -26,15 +38,20 @@ class LichNgayTotApp extends StatelessWidget {
       title: 'Lịch Ngày Tốt',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      home: MainShell(profileService: profileService),
+      home: MainShell(profileService: profileService, authService: authService),
     );
   }
 }
 
 class MainShell extends StatefulWidget {
   final UserProfileService profileService;
+  final AuthService authService;
 
-  const MainShell({super.key, required this.profileService});
+  const MainShell({
+    super.key,
+    required this.profileService,
+    required this.authService,
+  });
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -71,6 +88,7 @@ class _MainShellState extends State<MainShell> {
     final screens = [
       HomeScreen(
         profileService: widget.profileService,
+        authService: widget.authService,
         onNavigateTab: (idx) => setState(() {
           _calendarSubTab = 0;
           _tabIndex = idx;
@@ -83,7 +101,10 @@ class _MainShellState extends State<MainShell> {
       ),
       TuViScreen(profileService: widget.profileService),
       PhongThuyScreen(profileService: widget.profileService),
-      ExploreScreen(profileService: widget.profileService),
+      ExploreScreen(
+        profileService: widget.profileService,
+        authService: widget.authService,
+      ),
     ];
 
     return Scaffold(

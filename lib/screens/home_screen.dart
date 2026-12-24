@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../core/lunar_calendar.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
+import '../services/auth_service.dart';
 import '../services/lichngaytot_service.dart';
 import '../services/user_profile_service.dart';
 import '../widgets/article_card.dart';
@@ -9,15 +10,18 @@ import '../widgets/birth_profile_dialog.dart';
 import '../widgets/daily_calendar_card.dart';
 import 'article_detail_screen.dart';
 import 'category_feed_screen.dart';
+import 'login_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final UserProfileService profileService;
+  final AuthService authService;
   final ValueChanged<int> onNavigateTab;
   final ValueChanged<DateTime> onOpenCalendarDetail;
 
   const HomeScreen({
     super.key,
     required this.profileService,
+    required this.authService,
     required this.onNavigateTab,
     required this.onOpenCalendarDetail,
   });
@@ -123,16 +127,43 @@ class _HomeScreenState extends State<HomeScreen> {
             animation: widget.profileService,
             builder: (ctx, _) {
               final configured = widget.profileService.profile.isConfigured;
-              return TextButton.icon(
+              return IconButton(
                 onPressed: () => showBirthProfileDialog(context, widget.profileService),
                 icon: Icon(
-                  configured ? Icons.person : Icons.cake_outlined,
+                  configured ? Icons.cake : Icons.cake_outlined,
+                  size: 20,
+                  color: Colors.white,
+                ),
+                tooltip: 'Cài đặt ngày sinh',
+              );
+            },
+          ),
+          AnimatedBuilder(
+            animation: widget.authService,
+            builder: (ctx, _) {
+              final loggedIn = widget.authService.isLoggedIn;
+              return TextButton.icon(
+                onPressed: () async {
+                  if (!loggedIn) {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => LoginScreen(authService: widget.authService),
+                      ),
+                    );
+                  } else {
+                    widget.onNavigateTab(4);
+                  }
+                },
+                icon: Icon(
+                  loggedIn ? Icons.account_circle : Icons.person_outline,
                   size: 16,
                   color: Colors.white,
                 ),
                 label: Text(
-                  configured ? 'Hồ sơ' : 'Ngày sinh',
-                  style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600),
+                  loggedIn ? widget.authService.email.split('@').first : 'Đăng nhập',
+                  style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                  overflow: TextOverflow.ellipsis,
                 ),
                 style: TextButton.styleFrom(
                   backgroundColor: Colors.white.withValues(alpha: 0.16),
@@ -142,7 +173,7 @@ class _HomeScreenState extends State<HomeScreen> {
               );
             },
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
         ],
       ),
       body: RefreshIndicator(

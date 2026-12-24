@@ -41,11 +41,17 @@ class LichNgayTotService {
     return '$baseUrl/$raw';
   }
 
+  static String sessionCookie = '';
+
   static Future<String?> _getHtml(String pathOrUrl) async {
     try {
       final url = resolveUrl(pathOrUrl);
+      final reqHeaders = Map<String, String>.from(_headers);
+      if (sessionCookie.isNotEmpty) {
+        reqHeaders['Cookie'] = sessionCookie;
+      }
       final resp = await http
-          .get(Uri.parse(url), headers: _headers)
+          .get(Uri.parse(url), headers: reqHeaders)
           .timeout(const Duration(seconds: 12));
       if (resp.statusCode == 200) {
         return resp.body;
