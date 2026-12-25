@@ -25,7 +25,8 @@ class _AiTuViScreenState extends State<AiTuViScreen> {
   final TextEditingController _questionCtrl = TextEditingController();
   bool _loading = true;
   int _progress = 0;
-  bool _showPromptBar = true;
+  bool _showComposer = true;
+  int _aiMode = 0; // 0: Hỏi đáp Tử Vi, 1: Tạo nội dung NotebookLM
 
   @override
   void initState() {
@@ -62,7 +63,7 @@ class _AiTuViScreenState extends State<AiTuViScreen> {
     super.dispose();
   }
 
-  Future<void> _sendQuestion(String raw) async {
+  Future<void> _sendToNotebookLm(String raw) async {
     final q = raw.trim();
     if (q.isEmpty || _controller == null) return;
 
@@ -98,11 +99,11 @@ class _AiTuViScreenState extends State<AiTuViScreen> {
       final res = await _controller!.runJavaScriptReturningResult(js);
       if (res.toString() == 'true') {
         _questionCtrl.clear();
-        FocusScope.of(context).unfocus();
+        if (mounted) FocusScope.of(context).unfocus();
       } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Vui lòng đăng nhập Google và mở khung chat NotebookLM bên dưới trước khi gửi.'),
+            content: Text('Vui lòng đăng nhập Google và mở sổ tay NotebookLM bên dưới trước khi gửi.'),
           ),
         );
       }
@@ -151,61 +152,71 @@ class _AiTuViScreenState extends State<AiTuViScreen> {
     } catch (_) {}
   }
 
-  List<String> _buildQuickPrompts() {
+  List<String> _buildPrompts() {
     final p = widget.profileService.profile;
-    if (p.isConfigured) {
-      final l = LunarCalendarEngine.solarToLunar(p.birthDate!.day, p.birthDate!.month, p.birthDate!.year);
-      final canChi = LunarCalendarEngine.canChiYear(l.year);
-      final gender = p.isMale ? 'Nam' : 'Nữ';
+    final hasProfile = p.isConfigured;
+    final canChi = hasProfile
+        ? LunarCalendarEngine.canChiYear(
+            LunarCalendarEngine.solarToLunar(p.birthDate!.day, p.birthDate!.month, p.birthDate!.year).year,
+          )
+        : '';
+    final gender = p.isMale ? 'Nam' : 'Nữ';
+
+    if (_aiMode == 0) {
+      if (hasProfile) {
+        return [
+          'Luận giải tử vi năm 2026 cho tuổi $canChi ($gender, sinh ${p.birthDate!.day}/${p.birthDate!.month}/${p.birthDate!.year})',
+          'Xem sao hạn & cách hóa giải cho tuổi $canChi năm 2026',
+          'Tuổi $canChi hợp hướng nhà và màu sắc nào?',
+          'Công danh, tài lộc và tình duyên của tuổi $canChi',
+        ];
+      }
+      return const [
+        'Tổng quan tử vi 12 con giáp năm 2026',
+        'Cách xem lá số tử vi và cung Mệnh - Thân',
+        'Cách hóa giải sao hạn Thái Bạch, La Hầu, Kế Đô',
+        'Xem ngày tốt xấu và giờ hoàng đạo khi khởi sự',
+      ];
+    } else {
+      // Studio / Content Creation prompts for NotebookLM
+      final target = hasProfile ? 'cho tuổi $canChi ($gender)' : 'cho gia chủ';
       return [
-        'Luận giải tử vi năm 2026 cho tuổi $canChi ($gender, sinh ${p.birthDate!.day}/${p.birthDate!.month}/${p.birthDate!.year})',
-        'Xem sao hạn & cách hóa giải cho tuổi $canChi năm 2026',
-        'Tuổi $canChi hợp hướng nhà và màu sắc nào?',
-        'Công danh, tài lộc và tình duyên của tuổi $canChi',
+        'Tạo bài luận giải Tử Vi chi tiết $target theo 12 cung lá số',
+        'Tạo bảng tóm tắt vận hạn 12 tháng năm 2026 $target',
+        'Tạo dàn ý kịch bản Audio Podcast giải mã Tử Vi & Phong Thủy',
+        'Tổng hợp các câu hỏi thường gặp (FAQ) về Cải vận & Hóa giải sao hạn',
       ];
     }
-    return const [
-      'Tổng quan tử vi 12 con giáp năm 2026',
-      'Cách xem lá số tử vi và cung Mệnh - Thân',
-      'Cách hóa giải sao hạn Thái Bạch, La Hầu, Kế Đô',
-      'Xem ngày tốt xấu và giờ hoàng đạo khi khởi sự',
-    ];
   }
 
   @override
   Widget build(BuildContext context) {
-    final prompts = _buildQuickPrompts();
+    final prompts = _buildPrompts();
 
     return Scaffold(
       appBar: AppBar(
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        title: const Row(
           children: [
-            Text('AI Tử Vi (NotebookLM)', style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800)),
-            Text('Hỏi đáp chuyên sâu từ kho tri thức Tử Vi', style: TextStyle(fontSize: 10.5, color: Colors.white70)),
+            Icon(Icons.auto_awesome, color: Color(0xFFFFD875), size: 20),
+            SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('AI Tử Vi • NotebookLM', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                Text('Hỏi đáp & Sáng tạo nội dung bằng giọng nói', style: TextStyle(fontSize: 10.5, color: Colors.white70)),
+              ],
+            ),
           ],
         ),
         actions: [
-          AnimatedBuilder(
-            animation: VoiceService.instance,
-            builder: (ctx, _) {
-              final speaking = VoiceService.instance.isSpeaking &&
-                  VoiceService.instance.activeSpeakId == 'notebooklm_answer';
-              return IconButton(
-                onPressed: _readLatestAnswer,
-                icon: Icon(speaking ? Icons.stop_circle : Icons.volume_up),
-                tooltip: speaking ? 'Dừng đọc' : 'Nghe AI đọc câu trả lời',
-              );
-            },
-          ),
           IconButton(
-            icon: Icon(_showPromptBar ? Icons.expand_less : Icons.expand_more),
-            tooltip: 'Ẩn/hiện thanh hỏi nhanh',
-            onPressed: () => setState(() => _showPromptBar = !_showPromptBar),
+            icon: Icon(_showComposer ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down),
+            tooltip: _showComposer ? 'Thu gọn bảng hỏi' : 'Mở bảng hỏi AI',
+            onPressed: () => setState(() => _showComposer = !_showComposer),
           ),
           IconButton(
             icon: const Icon(Icons.refresh),
-            tooltip: 'Tải lại',
+            tooltip: 'Tải lại NotebookLM',
             onPressed: () => _controller?.reload(),
           ),
           IconButton(
@@ -217,45 +228,164 @@ class _AiTuViScreenState extends State<AiTuViScreen> {
       ),
       body: Column(
         children: [
-          if (_showPromptBar)
+          if (_showComposer)
             Container(
-              color: Colors.white,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [AppTheme.blushPink, Colors.white],
+                ),
+                border: const Border(bottom: BorderSide(color: AppTheme.borderGray)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.04),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Mode Switcher: Hỏi đáp vs Tạo nội dung NotebookLM
+                  SegmentedButton<int>(
+                    segments: const [
+                      ButtonSegment(
+                        value: 0,
+                        icon: Icon(Icons.chat_bubble_outline, size: 16),
+                        label: Text('Hỏi đáp Tử Vi', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      ),
+                      ButtonSegment(
+                        value: 1,
+                        icon: Icon(Icons.auto_fix_high, size: 16),
+                        label: Text('Tạo nội dung NotebookLM', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      ),
+                    ],
+                    selected: {_aiMode},
+                    style: ButtonStyle(
+                      visualDensity: VisualDensity.compact,
+                      backgroundColor: WidgetStateProperty.resolveWith((s) {
+                        if (s.contains(WidgetState.selected)) return AppTheme.primaryRed;
+                        return Colors.white;
+                      }),
+                      foregroundColor: WidgetStateProperty.resolveWith((s) {
+                        if (s.contains(WidgetState.selected)) return Colors.white;
+                        return AppTheme.textDark;
+                      }),
+                    ),
+                    onSelectionChanged: (s) => setState(() => _aiMode = s.first),
+                  ),
+                  const SizedBox(height: 10),
+
+                  // Voice-Integrated Multi-line Prompt Box
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppTheme.goldAccent.withValues(alpha: 0.65), width: 1.4),
+                    ),
+                    padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _questionCtrl,
+                            minLines: 1,
+                            maxLines: 3,
+                            textInputAction: TextInputAction.send,
+                            onSubmitted: _sendToNotebookLm,
+                            decoration: InputDecoration(
+                              hintText: _aiMode == 0
+                                  ? 'Nói hoặc nhập câu hỏi Tử Vi cho NotebookLM...'
+                                  : 'Nói hoặc nhập yêu cầu tạo nội dung (bài luận, tóm tắt, podcast)...',
+                              hintStyle: const TextStyle(fontSize: 12.5, color: AppTheme.textMuted),
+                              border: InputBorder.none,
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(vertical: 6),
+                            ),
+                          ),
+                        ),
+                        VoiceInputButton(
+                          controller: _questionCtrl,
+                          tooltip: _aiMode == 0 ? 'Nói câu hỏi' : 'Nói yêu cầu tạo nội dung',
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // Live Listening Indicator
+                  AnimatedBuilder(
+                    animation: VoiceService.instance,
+                    builder: (ctx, _) {
+                      if (!VoiceService.instance.isListening) return const SizedBox.shrink();
+                      return const Padding(
+                        padding: EdgeInsets.only(top: 6),
+                        child: Row(
+                          children: [
+                            Icon(Icons.graphic_eq, size: 15, color: AppTheme.primaryRed),
+                            SizedBox(width: 5),
+                            Text(
+                              'Đang nghe giọng nói tiếng Việt...',
+                              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppTheme.primaryRed),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+
+                  const SizedBox(height: 8),
+
+                  // Action Row: Send + AI Read Answer
                   Row(
                     children: [
                       Expanded(
-                        child: TextField(
-                          controller: _questionCtrl,
-                          textInputAction: TextInputAction.send,
-                          onSubmitted: _sendQuestion,
-                          decoration: InputDecoration(
-                            hintText: 'Hỏi AI Tử Vi (gõ hoặc nói)...',
-                            suffixIcon: VoiceInputButton(
-                              controller: _questionCtrl,
-                              tooltip: 'Nói câu hỏi Tử Vi',
-                            ),
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppTheme.primaryRed,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            padding: const EdgeInsets.symmetric(vertical: 10),
                           ),
+                          icon: Icon(_aiMode == 0 ? Icons.send : Icons.auto_fix_high, size: 17),
+                          label: Text(
+                            _aiMode == 0 ? 'Gửi câu hỏi' : 'Tạo nội dung',
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                          ),
+                          onPressed: () => _sendToNotebookLm(_questionCtrl.text),
                         ),
                       ),
                       const SizedBox(width: 8),
-                      FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppTheme.primaryRed,
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                        onPressed: () => _sendQuestion(_questionCtrl.text),
-                        child: const Text('Hỏi', style: TextStyle(fontWeight: FontWeight.w800)),
+                      AnimatedBuilder(
+                        animation: VoiceService.instance,
+                        builder: (ctx, _) {
+                          final speaking = VoiceService.instance.isSpeaking &&
+                              VoiceService.instance.activeSpeakId == 'notebooklm_answer';
+                          return OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: speaking ? Colors.white : AppTheme.primaryRed,
+                              backgroundColor: speaking ? AppTheme.textDark : Colors.white,
+                              side: BorderSide(color: speaking ? AppTheme.textDark : AppTheme.primaryRed),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            ),
+                            onPressed: _readLatestAnswer,
+                            icon: Icon(speaking ? Icons.stop_rounded : Icons.volume_up_rounded, size: 18),
+                            label: Text(
+                              speaking ? 'Dừng đọc' : 'Nghe AI đọc',
+                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                            ),
+                          );
+                        },
                       ),
                     ],
                   ),
+
                   const SizedBox(height: 8),
+
+                  // Quick Prompt Chips
                   SizedBox(
                     height: 32,
                     child: ListView.separated(
@@ -267,12 +397,12 @@ class _AiTuViScreenState extends State<AiTuViScreen> {
                           prompts[i],
                           style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
                         ),
-                        backgroundColor: AppTheme.blushPink,
+                        backgroundColor: Colors.white,
                         side: const BorderSide(color: AppTheme.blushBorder),
                         padding: const EdgeInsets.symmetric(horizontal: 4),
                         onPressed: () {
                           _questionCtrl.text = prompts[i];
-                          _sendQuestion(prompts[i]);
+                          _sendToNotebookLm(prompts[i]);
                         },
                       ),
                     ),
