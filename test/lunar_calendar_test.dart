@@ -50,8 +50,8 @@ void main() {
   test('HcgFengShuiEngine matches kientruchcg.com results', () {
     final loban = HcgFengShuiEngine.evaluateLoBan(1080);
     expect(loban.length, 3);
-    expect(loban[0].cungLon, 'Quý Nhân');
-    expect(loban[0].cungNho, 'Tác quan');
+    expect(loban[0].cungLon, 'QUÝ NHÂN');
+    expect(loban[0].cungNho, 'Tác Quan');
     expect(loban[0].isGood, true);
 
     final favorable = HcgFengShuiEngine.checkTuoiLamNha(1990, 2026, true);

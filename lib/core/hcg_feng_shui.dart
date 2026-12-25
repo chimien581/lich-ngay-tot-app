@@ -7,6 +7,7 @@ class LoBanReading {
   final String cungNho;
   final bool isGood;
   final String description;
+  final String usageNote;
 
   const LoBanReading({
     required this.rulerTitle,
@@ -15,6 +16,7 @@ class LoBanReading {
     required this.cungNho,
     required this.isGood,
     required this.description,
+    this.usageNote = '',
   });
 }
 
@@ -131,113 +133,144 @@ class HuongNhaResult {
 }
 
 class HcgFengShuiEngine {
-  // 52.2cm Thông thủy: 8 cung lớn x 5 cung nhỏ = 40 cung nhỏ
-  static const List<String> _cung52Lon = [
-    'Quý Nhân', 'Hiểm Họa', 'Thiên Tai', 'Thiên Tài',
-    'Nhân Lộc', 'Cô Độc', 'Thiên Tặc', 'Tể Tướng',
+  // 52.2cm Thông thủy: 8 cung lớn x 5 cung nhỏ = 40 cung nhỏ (nguồn: kientruchcg.com/thuoc-lo-ban/assets/js/functions.js)
+  static const List<String> cung52Lon = [
+    'QUÝ NHÂN', 'HIỂM HỌA', 'THIÊN TAI', 'THIÊN TÀI',
+    'NHÂN LỘC', 'CÔ ĐỘC', 'THIÊN TẶC', 'TỂ TƯỚNG',
   ];
-  static const List<bool> _cung52Good = [
+  static const List<bool> cung52Good = [
     true, false, false, true, true, false, false, true,
   ];
-  static const List<List<String>> _cung52Nho = [
-    ['Quyền lộc', 'Trung tín', 'Tác quan', 'Phát đạt', 'Thông minh'],
-    ['Án thành', 'Hỗn nhân', 'Thất hiếu', 'Tai họa', 'Thường bệnh'],
-    ['Hoàn tử', 'Quan tài', 'Thân tàn', 'Thất tài', 'Hệ quả'],
-    ['Thi thơ', 'Văn học', 'Thanh quý', 'Tác lộc', 'Thiên lộc'],
-    ['Trí tồn', 'Phú quý', 'Tiến bửu', 'Thập thiện', 'Văn chương'],
-    ['Bạc nghịch', 'Vô vọng', 'Ly tán', 'Tửu thục', 'Dâm dục'],
-    ['Phong bệnh', 'Chiêu ôn', 'Ôn tài', 'Ngục tù', 'Quang tài'],
-    ['Đại tài', 'Thi thơ', 'Hoạch tài', 'Hiếu tử', 'Quý nhân'],
+  static const List<String> cung52NhoFlat = [
+    'Quyền Lộc', 'Trung Tín', 'Tác Quan', 'Phát Đạt', 'Thông Minh',
+    'Án Thành', 'Hỗn Nhân', 'Thất Hiếu', 'Tai Họa', 'Trường Bệnh',
+    'Hoàn Tử', 'Quan Tài', 'Thân Tàn', 'Thất Tài', 'Hệ Quả',
+    'Thi Thơ', 'Văn Học', 'Thanh Quý', 'Tác Lộc', 'Thiên Lộc',
+    'Trí Tồn', 'Phú Quý', 'Tiến Bửu', 'Thập Thiện', 'Văn Chương',
+    'Bạc Nghịch', 'Vô Vọng', 'Ly Tán', 'Tửu Thục', 'Dâm Dục',
+    'Phong Bệnh', 'Chiêu Ôn', 'Ồn Tài', 'Ngục Tù', 'Quang Tài',
+    'Đại Tài', 'Thi Thơ', 'Hoạch Tài', 'Hiếu Tử', 'Quý Nhân',
   ];
-  static const List<String> _cung52Desc = [
-    'Gia cảnh khả quan, làm ăn phát đạt, bạn bè trung thành, con cái thông minh hiếu thảo.',
-    'Dễ gặp trắc trở, gia đạo bất hòa, hao tài tốn của, nên tránh kích thước này.',
-    'Dễ gặp tai ương, ốm đau, hao tán tài sản, không nên dùng cho cửa thông thủy.',
-    'Gặp nhiều may mắn về tài lộc, công danh, văn học, con cái đỗ đạt.',
-    'Cuộc sống sung túc, phú quý, nhiều điều thiện lành và hanh thông.',
-    'Dễ gặp cảnh cô đơn, hao tài, gia đạo bất an, nên tránh.',
-    'Dễ gặp bệnh tật, tai họa bất ngờ, trộm cắp hoặc kiện tụng.',
-    'Tốt cho công danh, đại tài, con cái hiếu thảo, gặp quý nhân phù trợ.',
+  static const List<String> _note522c = [
+    'Gặp khoảng này gia cảnh được khả quan, làm ăn phát đạt, bạn bè trung thành, con cái thông minh hiếu thảo.',
+    'Gặp khoảng hiểm họa gia chủ sẽ bị tán tài lộc, trôi dạt tha phương, cuộc sống túng thiếu, gia đạo có người đau ốm, con cái hư thân mất nết, bất trung bất hiếu.',
+    'Gặp khoảng này coi chừng ốm đau nặng, chết chóc, mất của, vợ chồng sống bất hòa, con cái gặp nạn.',
+    'Gặp khoảng THIÊN TÀI chủ nhà luôn may mắn về tài lộc, năng tài đắc lợi, con cái được nhờ vả, hiếu thảo, gia đạo chí thọ, an vui.',
+    'Tại khoảng này chủ nhà luôn gặp sung túc, phúc lộc, nghề nghiệp luôn phát triển, năng tài đắc lợi, con cái thông minh, hiếu thảo.',
+    'Khoảng này gia chủ hao người, hao của, biệt ly, con cái ngỗ nghịch, tửu sắc vô độ.',
+    'Gặp khoảng THIÊN TẶC phải coi chừng bệnh đến bất ngờ, hay bị tai bay vạ gió, kiện tụng, tù ngục.',
+    'Khoảng TỂ TƯỚNG tạo cho gia chủ hanh thông mọi mặt, con cái tấn tài danh, sinh con quý tử, chủ nhà luôn may mắn bất ngờ.',
   ];
 
   // 42.9cm Dương trạch: 8 cung lớn x 4 cung nhỏ = 32 cung nhỏ
-  static const List<String> _cung42Lon = [
-    'Tài', 'Bệnh', 'Ly', 'Nghĩa', 'Quan', 'Nạn', 'Hại', 'Mạng',
+  static const List<String> cung42Lon = [
+    'Tài', 'Bệnh', 'Ly', 'Nghĩa', 'Quan', 'Kiếp', 'Hại', 'Bản',
   ];
-  static const List<bool> _cung42Good = [
+  static const List<bool> cung42Good = [
     true, false, false, true, true, false, false, true,
   ];
-  static const List<List<String>> _cung42Nho = [
-    ['Tài đức', 'Bảo khố', 'Lục hợp', 'Nghênh phúc'],
-    ['Thoái tài', 'Công sự', 'Lao chấp', 'Cô quả'],
-    ['Trường khố', 'Kiếp tài', 'Quan quỷ', 'Thất thoát'],
-    ['Thêm đinh', 'Ích lợi', 'Quý tử', 'Đại cát'],
-    ['Thuận khoa', 'Hoành tài', 'Tiến ích', 'Phú quý'],
-    ['Tử biệt', 'Thoái khẩu', 'Ly hương', 'Tài thất'],
-    ['Tai chí', 'Tử tuyệt', 'Bệnh lâm', 'Khẩu thiệt'],
-    ['Tài chí', 'Đăng khoa', 'Tiến bảo', 'Hưng vượng'],
+  static const List<String> cung42NhoFlat = [
+    'Tài Đức', 'Bảo Khố', 'Lục Hợp', 'Nghênh Phúc',
+    'Thoái Tài', 'Công Sự', 'Lao Chấp', 'Cô Quả',
+    'Trường Bệnh', 'Kiếp Tài', 'Quan Quỉ', 'Thất Thoát',
+    'Thêm Đinh', 'Ích Lợi', 'Quí Tử', 'Đại Cát',
+    'Thuận Khoa', 'Hoạch Tài', 'Tấn Đức', 'Phú Quí',
+    'Tử Biệt', 'Khoái Khẩu', 'Ly Hương', 'Thất Tài',
+    'Tai Chí', 'Tử Tuyệt', 'Lâm Bệnh', 'Khẩu Thiệt',
+    'Tài Chí', 'Đăng Khoa', 'Tiến Bảo', 'Hưng Vượng',
+  ];
+  static const List<String> _note429k = [
+    'Có tiền của và có đức', 'Kho vàng, của cải sung túc', 'Hòa hợp gia đạo gồm cha mẹ, vợ chồng, con cháu', 'Đón nhận phúc đến: gặp nhiều hạnh phúc, may mắn',
+    'Hao tốn tiền của, làm ăn thua lỗ', 'Tranh chấp, thưa kiện ra chính quyền', 'Vướng vào vòng lao lý, tù tội', 'Chịu phận cô đơn',
+    'Dây dưa nhiều chuyện', 'Bị cướp của', 'Chuyện xấu với chính quyền', 'Mất mát',
+    'Thêm con trai', 'Gặp nhiều lợi ích, thuận lợi', 'Con giỏi, ngoan', 'Rất tốt, trăm sự đều hay, may mắn thuận lợi',
+    'Thi cử thuận lợi', 'Được tiền của bất ngờ, không nằm trong dự tính', 'Làm ăn phát đạt, được nhiều người yêu mến, kính trọng', 'Giàu có, danh vọng',
+    'Chia lìa chết chóc', 'Gia đạo ngày càng ít người, tử nhiều hơn sinh', 'Xa cách quê nhà', 'Làm ăn thất bại, của cải tiêu tan',
+    'Tai họa đến', 'Rất xấu, người chết, công việc thất bại, phá sản', 'Mắc bệnh hiểm nghèo', 'Mang họa vì lời nói',
+    'Tiền của đến, công việc làm ăn thuận lợi', 'Thi cử đỗ đạt, công thành danh toại', 'Của cải gia tăng không ngừng', 'Làm ăn thịnh vượng',
+  ];
+  static const List<String> _note429c2 = [
+    'Khoảng TÀI ứng nghiệm tốt nhất với cổng lớn, nơi đón nhận của cải từ ngoài vào.',
+    'Khoảng BỆNH ứng đặc biệt vào nhà vệ sinh. Cửa lọt vào chữ Bệnh sẽ thuận lợi cho bệnh tật sinh ra.',
+    'Khoảng LY rất kị cho cửa trong nhà. Cửa lọt vào chữ Ly, chồng làm ăn xa nhà, con cái phá phách.',
+    'Khoảng NGHĨA rất tốt cho cổng lớn và cửa nhà bếp, cửa các phòng thông nhau thì không nên.',
+    'Khoảng QUAN tốt ở cửa phòng riêng vợ chồng vì sẽ sinh con quí tử nhưng rất kị ở cổng lớn vì tránh chuyện kiện tụng ra chính quyền.',
+    'Khoảng KIẾP tượng trưng cho tai họa khách quan đến từ bên ngoài khiến hao tổn tiền của. Tránh ở cổng lớn, cửa hàng.',
+    'Khoảng HẠI tượng trưng cho mầm xấu nhen nhúm từ bên trong, kị ở các cửa phòng trong nhà.',
+    'Khoảng BẢN thích hợp cho cổng lớn.',
   ];
 
   // 38.8cm Âm phần: 10 cung lớn x 4 cung nhỏ = 40 cung nhỏ
-  static const List<String> _cung38Lon = [
+  static const List<String> cung38Lon = [
     'Đinh', 'Hại', 'Vượng', 'Khổ', 'Nghĩa', 'Quan', 'Tử', 'Hưng', 'Thất', 'Tài',
   ];
-  static const List<bool> _cung38Good = [
+  static const List<bool> cung38Good = [
     true, false, true, false, true, true, false, true, false, true,
   ];
-  static const List<List<String>> _cung38Nho = [
-    ['Phúc tinh', 'Cấp đệ', 'Tài vượng', 'Đăng khoa'],
-    ['Khẩu thiệt', 'Lâm bệnh', 'Tử tuyệt', 'Tài chí'],
-    ['Thiên đức', 'Hỷ sự', 'Tiến bảo', 'Nạp phúc'],
-    ['Thất thoát', 'Quan quỷ', 'Kiếp tài', 'Vô tự'],
-    ['Đại cát', 'Tài vượng', 'Lợi ích', 'Thiên khố'],
-    ['Phú quý', 'Tiến bảo', 'Tài lộc', 'Thuận khoa'],
-    ['Ly hương', 'Tử biệt', 'Thoái đinh', 'Thất tài'],
-    ['Đăng khoa', 'Quý tử', 'Thêm đinh', 'Hưng vượng'],
-    ['Cô quả', 'Lao chấp', 'Công sự', 'Thoái tài'],
-    ['Nghênh phúc', 'Lục hợp', 'Tiến bảo', 'Tài đức'],
+  static const List<String> cung38NhoFlat = [
+    'Phúc Tinh', 'Cấp Đệ', 'Tài Vượng', 'Đăng Khoa',
+    'Khẩu Thiệt', 'Lâm Bệnh', 'Tử Tuyệt (Tử Huyệt)', 'Tai Chí',
+    'Thiên Đức', 'Hỷ Sự', 'Tiến Bảo', 'Nạp Phúc',
+    'Thất Thoát', 'Quan Quỉ', 'Kiếp Tài', 'Vô Tự',
+    'Đại Cát', 'Tài Vượng', 'Ích Lợi', 'Thiên Khố',
+    'Phú Quí', 'Tiến Bảo', 'Hoạch Tài', 'Thuận Khoa',
+    'Ly Hương', 'Tử Biệt', 'Thoái Đinh', 'Thất Tài',
+    'Đông Khoa', 'Quí Tử', 'Thêm Đinh', 'Hưng Vượng',
+    'Cô Quả', 'Lao Chấp', 'Công Sự', 'Thoái Tài',
+    'Nghênh Phúc', 'Lục Hợp', 'Tiến Bảo', 'Tài Đức',
+  ];
+  static const List<String> _note388k = [
+    'Gia tăng phúc đức, luôn gặp may mắn, khi có tai họa có người cứu giúp', 'Thi cử đỗ đạt', 'Được nhiều tiền của', 'Thi cử đỗ đạt, học hành tốt.',
+    'Mang họa vì lời nói', 'Dễ mắc bệnh tật hiểm nghèo', 'Rất xấu, người chết, tổn thất chia lìa đến nhanh chóng', 'Tai họa đến liên miên, không dứt',
+    'Hưởng lộc từ trời', 'Gặp nhiều chuyện vui', 'Được của quý', 'Đón nhận phúc, gia tăng phúc lộc',
+    'Mất mát, vật phẩm đồ đạc bị thất lạc, người ly biệt', 'Chuyện xấu với chính quyền', 'Bị cướp của', 'Không có con nối dõi',
+    'Cát tường, cát lợi, may mắn', 'Tài lộc tăng, kinh doanh buôn bán phát đạt', 'Gặp nhiều lợi ích, thuận lợi', 'Kho trời, hưởng phúc lộc, tiền tài',
+    'Giàu có, danh vọng', 'Của cải gia tăng không ngừng', 'Được của cải bất ngờ, không nằm trong dự tính', 'Thi cử thuận lợi',
+    'Xa cách quê nhà', 'Chia lìa chết chóc', 'Con trai gặp nhiều bất lợi, đi xa hoặc tử biệt', 'Mất tiền của, kinh doanh sút kém',
+    'Thi cử đỗ đạt, học hành tốt.', 'Con hiền ngoan, có tài đức', 'Có thêm con trai', 'Làm ăn thịnh vượng',
+    'Chịu phận cô đơn', 'Chỉ sự thương vong, vướng vào vòng lao lý, tù tội', 'Tranh chấp, thưa kiện ra chính quyền', 'Hao tốn tiền của, làm ăn thua lỗ',
+    'Đón nhận phúc đức', 'Hòa hợp gia đạo, mọi việc thuận lợi.', 'Của cải gia tăng không ngừng', 'Có tiền của và có đức',
   ];
 
   static List<LoBanReading> evaluateLoBan(double mmValue) {
-    final cm = (mmValue / 10).toStringAsFixed(1);
+    final mod522 = mmValue % 522.0;
+    final big522 = ((mod522 / 522.0) * cung52Lon.length).floor().clamp(0, cung52Lon.length - 1);
+    final sub522 = ((mod522 / 522.0) * cung52NhoFlat.length).floor().clamp(0, cung52NhoFlat.length - 1);
 
-    LoBanReading eval(
-      String title,
-      double cycleMm,
-      List<String> lon,
-      List<bool> good,
-      List<List<String>> nho,
-      List<String>? descs,
-    ) {
-      final mod = mmValue % cycleMm;
-      final ratio = mod / cycleMm;
-      final bigIdx = (ratio * lon.length).floor().clamp(0, lon.length - 1);
-      final subCount = nho[bigIdx].length;
-      final subRatio = (ratio * lon.length) - bigIdx;
-      final subIdx = (subRatio * subCount).floor().clamp(0, subCount - 1);
-      final isGood = good[bigIdx];
-      final cungLon = lon[bigIdx];
-      final cungNho = nho[bigIdx][subIdx];
-      final note = descs != null
-          ? descs[bigIdx]
-          : (isGood
-              ? 'Kích thước $cm cm thuộc cung $cungNho ($cungLon) — Cát lợi, nên sử dụng.'
-              : 'Kích thước $cm cm thuộc cung $cungNho ($cungLon) — Hung, nên điều chỉnh.');
+    final mod429 = mmValue % 429.0;
+    final big429 = ((mod429 / 429.0) * cung42Lon.length).floor().clamp(0, cung42Lon.length - 1);
+    final sub429 = ((mod429 / 429.0) * cung42NhoFlat.length).floor().clamp(0, cung42NhoFlat.length - 1);
 
-      return LoBanReading(
-        rulerTitle: title,
-        cycleCm: cycleMm / 10,
-        cungLon: cungLon,
-        cungNho: cungNho,
-        isGood: isGood,
-        description: note,
-      );
-    }
+    final mod388 = mmValue % 388.0;
+    final big388 = ((mod388 / 388.0) * cung38Lon.length).floor().clamp(0, cung38Lon.length - 1);
+    final sub388 = ((mod388 / 388.0) * cung38NhoFlat.length).floor().clamp(0, cung38NhoFlat.length - 1);
 
     return [
-      eval('Thước 52.2cm (Thông thủy)', 522.0, _cung52Lon, _cung52Good, _cung52Nho, _cung52Desc),
-      eval('Thước 42.9cm (Dương trạch)', 429.0, _cung42Lon, _cung42Good, _cung42Nho, null),
-      eval('Thước 38.8cm (Âm phần)', 388.0, _cung38Lon, _cung38Good, _cung38Nho, null),
+      LoBanReading(
+        rulerTitle: 'Thước Lỗ Ban 52.2cm: Khoảng thông thủy (cửa, cửa sổ...)',
+        cycleCm: 52.2,
+        cungLon: cung52Lon[big522],
+        cungNho: cung52NhoFlat[sub522],
+        isGood: cung52Good[big522],
+        description: _note522c[big522],
+      ),
+      LoBanReading(
+        rulerTitle: 'Thước Lỗ Ban 42.9cm (Dương trạch): Khối xây dựng (bếp, bệ, bậc...)',
+        cycleCm: 42.9,
+        cungLon: cung42Lon[big429],
+        cungNho: cung42NhoFlat[sub429],
+        isGood: cung42Good[big429],
+        description: _note429k[sub429],
+        usageNote: _note429c2[big429],
+      ),
+      LoBanReading(
+        rulerTitle: 'Thước Lỗ Ban 38.8cm (Âm phần): Đồ nội thất (bàn thờ, tủ...)',
+        cycleCm: 38.8,
+        cungLon: cung38Lon[big388],
+        cungNho: cung38NhoFlat[sub388],
+        isGood: cung38Good[big388],
+        description: _note388k[sub388],
+      ),
     ];
   }
 

@@ -7,6 +7,7 @@ import '../services/lichngaytot_service.dart';
 import '../services/user_profile_service.dart';
 import '../widgets/article_card.dart';
 import '../widgets/bat_quai_compass.dart';
+import '../widgets/hcg_loban_ruler.dart';
 import '../widgets/voice_input_button.dart';
 import '../widgets/voice_read_button.dart';
 import 'article_detail_screen.dart';
@@ -141,160 +142,10 @@ class _PhongThuyScreenState extends State<PhongThuyScreen> with SingleTickerProv
   }
 
   Widget _buildLoBanTab() {
-    final readings = HcgFengShuiEngine.evaluateLoBan(_mmValue);
-    final cmStr = (_mmValue / 10).toStringAsFixed(1);
-
     return ListView(
       padding: const EdgeInsets.all(14),
-      children: [
-        // HCG Header + mm input
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppTheme.borderGray),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Thước Lỗ Ban Online (3 Thước Đồng Bộ)',
-                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: AppTheme.primaryRed),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'Nhập số đo (mm) hoặc kéo thanh thước để tra đồng thời 52.2cm, 42.9cm và 38.8cm.',
-                style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _mmCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        labelText: 'Nhập số đo (mm)',
-                        suffixText: 'mm ($cmStr cm)',
-                        suffixIcon: VoiceInputButton(
-                          controller: _mmCtrl,
-                          onRecognized: (v) {
-                            final digits = v.replaceAll(RegExp(r'[^0-9]'), '');
-                            final parsed = double.tryParse(digits);
-                            if (parsed != null) _updateMm(parsed);
-                          },
-                        ),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      ),
-                      onSubmitted: (v) {
-                        final parsed = double.tryParse(v.trim());
-                        if (parsed != null) _updateMm(parsed);
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    style: FilledButton.styleFrom(backgroundColor: AppTheme.primaryRed),
-                    onPressed: () {
-                      final parsed = double.tryParse(_mmCtrl.text.trim());
-                      if (parsed != null) _updateMm(parsed);
-                    },
-                    child: const Text('Tra cứu'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Slider(
-                value: _mmValue,
-                min: 100,
-                max: 5000,
-                divisions: 490,
-                activeColor: AppTheme.primaryRed,
-                label: '$cmStr cm',
-                onChanged: _updateMm,
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  OutlinedButton(onPressed: () => _updateMm(_mmValue - 10), child: const Text('- 1 cm')),
-                  OutlinedButton(onPressed: () => _updateMm(_mmValue - 1), child: const Text('- 1 mm')),
-                  OutlinedButton(onPressed: () => _updateMm(_mmValue + 1), child: const Text('+ 1 mm')),
-                  OutlinedButton(onPressed: () => _updateMm(_mmValue + 10), child: const Text('+ 1 cm')),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // 3 Synchronized Ruler Interpretation Cards (HCG style)
-        ...readings.map(
-          (r) => Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: r.isGood ? AppTheme.blushPink : const Color(0xFFF6F6F6),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: r.isGood ? AppTheme.primaryRed.withValues(alpha: 0.45) : AppTheme.borderGray,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        r.rulerTitle,
-                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: AppTheme.textDark),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: r.isGood ? AppTheme.primaryRed : AppTheme.textDark,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        r.isGood ? 'TỐT' : 'XẤU',
-                        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                RichText(
-                  text: TextSpan(
-                    style: const TextStyle(fontSize: 13.5, color: AppTheme.textDark, height: 1.4),
-                    children: [
-                      TextSpan(text: 'Độ dài $cmStr cm thuộc Cung '),
-                      TextSpan(
-                        text: r.cungNho.toUpperCase(),
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: r.isGood ? AppTheme.primaryRed : AppTheme.textDark,
-                        ),
-                      ),
-                      TextSpan(text: ' nằm trong khoảng '),
-                      TextSpan(
-                        text: '${r.cungLon.toUpperCase()} - ${r.isGood ? "TỐT" : "XẤU"}',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: r.isGood ? AppTheme.primaryRed : AppTheme.textDark,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(r.description, style: const TextStyle(fontSize: 12.5, color: AppTheme.textMuted)),
-              ],
-            ),
-          ),
-        ),
+      children: const [
+        HcgLoBanRulerWidget(initialMm: 1080),
       ],
     );
   }
