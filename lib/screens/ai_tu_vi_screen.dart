@@ -166,13 +166,26 @@ class _AiTuViScreenState extends State<AiTuViScreen> with SingleTickerProviderSt
     if (_controller == null) return null;
     const js = '''
       (function() {
-        var candidates = document.querySelectorAll(
-          '.message-text, .response-content, .chat-message, [class*="model-response"], [class*="answer"], article, main p'
-        );
+        var selectors = [
+          '[data-message-author-role="model"]',
+          '.model-response-text',
+          '.message-text',
+          '.response-content',
+          '.chat-message',
+          '.markdown',
+          '[class*="model-response"]',
+          '[class*="response"]',
+          '[role="article"]',
+          'main p'
+        ];
         var texts = [];
-        for (var i = 0; i < candidates.length; i++) {
-          var t = (candidates[i].innerText || '').trim();
-          if (t.length > 25) texts.push(t);
+        for (var s = 0; s < selectors.length; s++) {
+          var nodes = document.querySelectorAll(selectors[s]);
+          for (var i = 0; i < nodes.length; i++) {
+            var t = (nodes[i].innerText || '').trim();
+            if (t.length > 35) texts.push(t);
+          }
+          if (texts.length > 0) break;
         }
         if (texts.length === 0) return '';
         return texts[texts.length - 1];
@@ -188,6 +201,30 @@ class _AiTuViScreenState extends State<AiTuViScreen> with SingleTickerProviderSt
     } catch (_) {
       return null;
     }
+  }
+
+  Future<void> _speakLatestNotebookWebAnswer() async {
+    final voice = VoiceService.instance;
+    if (voice.isSpeaking && voice.activeSpeakId == 'notebook_web_answer') {
+      await voice.stopSpeaking();
+      return;
+    }
+
+    final text = await _extractLatestNotebookAnswer();
+    if (!mounted) return;
+    if (text == null || text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Chưa tìm thấy câu trả lời từ NotebookLM để đọc.')),
+      );
+      return;
+    }
+
+    final segments = text
+        .split('\n')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    await voice.speakSegments(segments, id: 'notebook_web_answer');
   }
 
   String _buildLocalPersonalizedFallback(String question) {
@@ -717,11 +754,44 @@ class _AiTuViScreenState extends State<AiTuViScreen> with SingleTickerProviderSt
               TextButton.icon(
                 onPressed: _visualizeNotebookAnswer,
                 icon: const Icon(Icons.auto_awesome_mosaic, size: 16),
-                label: const Text('Trực quan hóa', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                label: const Text('Trực quan', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
                 style: TextButton.styleFrom(
                   foregroundColor: AppTheme.textDark,
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 ),
+              ),
+              AnimatedBuilder(
+                animation: VoiceService.instance,
+                builder: (ctx, _) {
+                  final speaking = VoiceService.instance.isSpeaking &&
+                      VoiceService.instance.activeSpeakId == 'notebook_web_answer';
+                  return InkWell(
+                    onTap: _speakLatestNotebookWebAnswer,
+                    borderRadius: BorderRadius.circular(16),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: speaking ? AppTheme.textDark : AppTheme.primaryRed,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            speaking ? Icons.stop_rounded : Icons.volume_up_rounded,
+                            size: 14,
+                            color: Colors.white,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            speaking ? 'Dừng' : 'Nghe AI',
+                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
               ),
               IconButton(
                 icon: Icon(_showNotebookVoiceDock ? Icons.expand_less : Icons.expand_more, size: 20),
@@ -817,14 +887,40 @@ class _AiTuViScreenState extends State<AiTuViScreen> with SingleTickerProviderSt
             minHeight: 3,
           ),
         Expanded(
-          child: _controller != null
-              ? WebViewWidget(controller: _controller!)
-              : const Center(
-                  child: Text(
-                    'NotebookLM AI Tử Vi sẵn sàng trên thiết bị Android.',
-                    style: TextStyle(color: AppTheme.textMuted),
-                  ),
+          child: Stack(
+            children: [
+              _controller != null
+                  ? WebViewWidget(controller: _controller!)
+                  : const Center(
+                      child: Text(
+                        'NotebookLM AI Tử Vi sẵn sàng trên thiết bị Android.',
+                        style: TextStyle(color: AppTheme.textMuted),
+                      ),
+                    ),
+              Positioned(
+                right: 14,
+                bottom: 16,
+                child: AnimatedBuilder(
+                  animation: VoiceService.instance,
+                  builder: (ctx, _) {
+                    final speaking = VoiceService.instance.isSpeaking &&
+                        VoiceService.instance.activeSpeakId == 'notebook_web_answer';
+                    return FloatingActionButton.extended(
+                      heroTag: 'notebook_voice_fab',
+                      backgroundColor: speaking ? AppTheme.textDark : AppTheme.primaryRed,
+                      foregroundColor: Colors.white,
+                      onPressed: _speakLatestNotebookWebAnswer,
+                      icon: Icon(speaking ? Icons.stop_rounded : Icons.record_voice_over),
+                      label: Text(
+                        speaking ? 'Dừng đọc AI' : 'Đọc câu trả lời',
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                      ),
+                    );
+                  },
                 ),
+              ),
+            ],
+          ),
         ),
       ],
     );
