@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import '../core/hcg_feng_shui.dart';
 import '../core/lunar_calendar.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
 import '../services/lichngaytot_service.dart';
 import '../services/user_profile_service.dart';
 import '../widgets/article_card.dart';
+import '../widgets/bat_quai_compass.dart';
 import 'article_detail_screen.dart';
 
 class PhongThuyScreen extends StatefulWidget {
@@ -19,57 +21,50 @@ class PhongThuyScreen extends StatefulWidget {
 class _PhongThuyScreenState extends State<PhongThuyScreen> with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
-  // Thước Lỗ Ban state
-  int _rulerType = 0; // 0: 52.2cm, 1: 42.9cm, 2: 38.8cm
-  double _mmValue = 810; // 81.0 cm
+  // 1. Thước Lỗ Ban Online (HCG)
+  double _mmValue = 1080; // 108.0 cm default
+  late final TextEditingController _mmCtrl;
 
-  // Hướng nhà state
-  int _houseBirthYear = 1996;
+  // 2. Xem Tuổi Làm Nhà (HCG)
+  int _buildBirthYear = 1990;
+  int _buildTargetYear = 2026;
+  bool _buildMale = true;
+  TuoiLamNhaResult? _tuoiResult;
+
+  // 3. Xem Hướng Xây Nhà (HCG)
+  int _houseBirthYear = 1990;
   bool _houseMale = true;
 
-  // Thần số học state
+  // 4. Thần Số Học
   final _numNameCtrl = TextEditingController();
   DateTime _numBirthDate = DateTime(1996, 12, 24);
 
-  // Articles
+  // 5. Kiến thức
   List<ArticleItem> _articles = [];
   bool _loading = true;
-
-  static const List<String> _cung52 = [
-    'Quý Nhân (Tốt)', 'Hiểm Họa (Xấu)', 'Thiên Tai (Xấu)', 'Thiên Tài (Tốt)',
-    'Nhân Lộc (Tốt)', 'Cô Độc (Xấu)', 'Thiên Tặc (Xấu)', 'Tể Tướng (Tốt)',
-  ];
-  static const List<bool> _good52 = [true, false, false, true, true, false, false, true];
-
-  static const List<String> _cung42 = [
-    'Tài (Tốt)', 'Bệnh (Xấu)', 'Ly (Xấu)', 'Nghĩa (Tốt)',
-    'Quan (Tốt)', 'Kiếp (Xấu)', 'Hại (Xấu)', 'Bản (Tốt)',
-  ];
-  static const List<bool> _good42 = [true, false, false, true, true, false, false, true];
-
-  static const List<String> _cung38 = [
-    'Đinh (Tốt)', 'Hại (Xấu)', 'Vượng (Tốt)', 'Khổ (Xấu)',
-    'Nghĩa (Tốt)', 'Quan (Tốt)', 'Tử (Xấu)', 'Hưng (Tốt)', 'Thất (Xấu)', 'Tài (Tốt)',
-  ];
-  static const List<bool> _good38 = [true, false, true, false, true, true, false, true, false, true];
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(length: 5, vsync: this);
+    _mmCtrl = TextEditingController(text: _mmValue.round().toString());
     final p = widget.profileService.profile;
     if (p.isConfigured) {
-      _houseBirthYear = p.birthDate!.year;
+      _buildBirthYear = p.birthDate!.year.clamp(1950, 2016);
+      _buildMale = p.isMale;
+      _houseBirthYear = p.birthDate!.year.clamp(1950, 2016);
       _houseMale = p.isMale;
       _numNameCtrl.text = p.name;
       _numBirthDate = p.birthDate!;
     }
+    _tuoiResult = HcgFengShuiEngine.checkTuoiLamNha(_buildBirthYear, _buildTargetYear, _buildMale);
     _loadArticles();
   }
 
   @override
   void dispose() {
     _tabController.dispose();
+    _mmCtrl.dispose();
     _numNameCtrl.dispose();
     super.dispose();
   }
@@ -87,11 +82,19 @@ class _PhongThuyScreenState extends State<PhongThuyScreen> with SingleTickerProv
     }
   }
 
+  void _updateMm(double val) {
+    final clamped = val.clamp(100.0, 5000.0);
+    setState(() {
+      _mmValue = clamped;
+      _mmCtrl.text = clamped.round().toString();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Phong Thủy & Thần Số'),
+        title: const Text('Phong Thủy & Xây Dựng'),
         bottom: TabBar(
           controller: _tabController,
           isScrollable: true,
@@ -102,7 +105,8 @@ class _PhongThuyScreenState extends State<PhongThuyScreen> with SingleTickerProv
           labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
           tabs: const [
             Tab(text: 'Thước Lỗ Ban'),
-            Tab(text: 'Hướng Nhà'),
+            Tab(text: 'Tuổi Làm Nhà'),
+            Tab(text: 'Hướng Xây Nhà'),
             Tab(text: 'Thần Số Học'),
             Tab(text: 'Kiến Thức'),
           ],
@@ -112,6 +116,7 @@ class _PhongThuyScreenState extends State<PhongThuyScreen> with SingleTickerProv
         controller: _tabController,
         children: [
           _buildLoBanTab(),
+          _buildTuoiLamNhaTab(),
           _buildHuongNhaTab(),
           _buildThanSoTab(),
           _buildArticlesTab(),
@@ -121,90 +126,15 @@ class _PhongThuyScreenState extends State<PhongThuyScreen> with SingleTickerProv
   }
 
   Widget _buildLoBanTab() {
-    final double cycleMm = _rulerType == 0 ? 522.0 : (_rulerType == 1 ? 429.0 : 388.0);
-    final List<String> cungNames = _rulerType == 0 ? _cung52 : (_rulerType == 1 ? _cung42 : _cung38);
-    final List<bool> goodFlags = _rulerType == 0 ? _good52 : (_rulerType == 1 ? _good42 : _good38);
-
-    final double mod = _mmValue % cycleMm;
-    final int idx = ((mod / cycleMm) * cungNames.length).floor().clamp(0, cungNames.length - 1);
-    final bool isGood = goodFlags[idx];
+    final readings = HcgFengShuiEngine.evaluateLoBan(_mmValue);
+    final cmStr = (_mmValue / 10).toStringAsFixed(1);
 
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
-        SegmentedButton<int>(
-          segments: const [
-            ButtonSegment(value: 0, label: Text('52.2cm\nThông thủy', textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5))),
-            ButtonSegment(value: 1, label: Text('42.9cm\nDương trạch', textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5))),
-            ButtonSegment(value: 2, label: Text('38.8cm\nÂm phần', textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5))),
-          ],
-          selected: {_rulerType},
-          onSelectionChanged: (s) => setState(() => _rulerType = s.first),
-        ),
-        const SizedBox(height: 16),
-
+        // HCG Header + mm input
         Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: isGood ? AppTheme.goodBg : AppTheme.badBg,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: isGood ? AppTheme.goodGreen : AppTheme.badOrange),
-          ),
-          child: Column(
-            children: [
-              Text(
-                '${(_mmValue / 10).toStringAsFixed(1)} cm  (${_mmValue.round()} mm)',
-                style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppTheme.textDark),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                cungNames[idx],
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: isGood ? AppTheme.goodGreen : AppTheme.badOrange,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                isGood ? 'Kích thước CÁT (Nên dùng)' : 'Kích thước HUNG (Nên tránh)',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: isGood ? AppTheme.goodGreen : AppTheme.badOrange,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-
-        const Text('Kéo thanh thước (mm):', style: TextStyle(fontWeight: FontWeight.w700)),
-        Slider(
-          value: _mmValue,
-          min: 100,
-          max: 3000,
-          divisions: 290,
-          activeColor: AppTheme.primaryRed,
-          label: '${(_mmValue / 10).toStringAsFixed(1)} cm',
-          onChanged: (v) => setState(() => _mmValue = v),
-        ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            OutlinedButton(
-              onPressed: () => setState(() => _mmValue = (_mmValue - 10).clamp(100, 3000)),
-              child: const Text('- 1 cm'),
-            ),
-            OutlinedButton(
-              onPressed: () => setState(() => _mmValue = (_mmValue + 10).clamp(100, 3000)),
-              child: const Text('+ 1 cm'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        Container(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(12),
@@ -213,34 +143,486 @@ class _PhongThuyScreenState extends State<PhongThuyScreen> with SingleTickerProv
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Các cung trên thước:', style: TextStyle(fontWeight: FontWeight.w800)),
+              const Text(
+                'Thước Lỗ Ban Online (3 Thước Đồng Bộ)',
+                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: AppTheme.primaryRed),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Nhập số đo (mm) hoặc kéo thanh thước để tra đồng thời 52.2cm, 42.9cm và 38.8cm.',
+                style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _mmCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: 'Nhập số đo (mm)',
+                        suffixText: 'mm ($cmStr cm)',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      ),
+                      onSubmitted: (v) {
+                        final parsed = double.tryParse(v.trim());
+                        if (parsed != null) _updateMm(parsed);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: AppTheme.primaryRed),
+                    onPressed: () {
+                      final parsed = double.tryParse(_mmCtrl.text.trim());
+                      if (parsed != null) _updateMm(parsed);
+                    },
+                    child: const Text('Tra cứu'),
+                  ),
+                ],
+              ),
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: List.generate(cungNames.length, (i) {
-                  final g = goodFlags[i];
-                  return Chip(
-                    label: Text(cungNames[i], style: TextStyle(fontSize: 11.5, color: g ? AppTheme.goodGreen : AppTheme.badOrange, fontWeight: FontWeight.w700)),
-                    backgroundColor: g ? AppTheme.goodBg : AppTheme.badBg,
-                    side: BorderSide(color: i == idx ? AppTheme.textDark : Colors.transparent),
-                  );
-                }),
+              Slider(
+                value: _mmValue,
+                min: 100,
+                max: 5000,
+                divisions: 490,
+                activeColor: AppTheme.primaryRed,
+                label: '$cmStr cm',
+                onChanged: _updateMm,
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  OutlinedButton(onPressed: () => _updateMm(_mmValue - 10), child: const Text('- 1 cm')),
+                  OutlinedButton(onPressed: () => _updateMm(_mmValue - 1), child: const Text('- 1 mm')),
+                  OutlinedButton(onPressed: () => _updateMm(_mmValue + 1), child: const Text('+ 1 mm')),
+                  OutlinedButton(onPressed: () => _updateMm(_mmValue + 10), child: const Text('+ 1 cm')),
+                ],
               ),
             ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // 3 Synchronized Ruler Interpretation Cards (HCG style)
+        ...readings.map(
+          (r) => Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: r.isGood ? AppTheme.blushPink : const Color(0xFFF6F6F6),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: r.isGood ? AppTheme.primaryRed.withValues(alpha: 0.45) : AppTheme.borderGray,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        r.rulerTitle,
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: AppTheme.textDark),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: r.isGood ? AppTheme.primaryRed : AppTheme.textDark,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        r.isGood ? 'TỐT' : 'XẤU',
+                        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                RichText(
+                  text: TextSpan(
+                    style: const TextStyle(fontSize: 13.5, color: AppTheme.textDark, height: 1.4),
+                    children: [
+                      TextSpan(text: 'Độ dài $cmStr cm thuộc Cung '),
+                      TextSpan(
+                        text: r.cungNho.toUpperCase(),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: r.isGood ? AppTheme.primaryRed : AppTheme.textDark,
+                        ),
+                      ),
+                      TextSpan(text: ' nằm trong khoảng '),
+                      TextSpan(
+                        text: '${r.cungLon.toUpperCase()} - ${r.isGood ? "TỐT" : "XẤU"}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: r.isGood ? AppTheme.primaryRed : AppTheme.textDark,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(r.description, style: const TextStyle(fontSize: 12.5, color: AppTheme.textMuted)),
+              ],
+            ),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildHuongNhaTab() {
-    final bt = LunarCalendarEngine.batTrach(_houseBirthYear, _houseMale);
-    final huongTot = bt['huongTot'] as List<String>;
-    final huongXau = bt['huongXau'] as List<String>;
-    const totLabels = ['Sinh Khí (Tài lộc)', 'Thiên Y (Sức khỏe)', 'Diên Niên (Gia đạo)', 'Phục Vị (Bình yên)'];
-    const xauLabels = ['Tuyệt Mệnh', 'Ngũ Quỷ', 'Lục Sát', 'Họa Hại'];
+  Widget _buildTuoiLamNhaTab() {
+    final res = _tuoiResult!;
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        // Form Card
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppTheme.borderGray),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Xem Tuổi Làm Nhà (Chuẩn Kiến Trúc HCG)',
+                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: AppTheme.primaryRed),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Kiểm tra Hoang Ốc, Kim Lâu, Thái Bạch, Tam Tai, Can Chi & gợi ý tuổi mượn.',
+                style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<int>(
+                      initialValue: _buildBirthYear,
+                      decoration: const InputDecoration(labelText: 'Năm sinh gia chủ', border: OutlineInputBorder()),
+                      items: List.generate(67, (i) => 2016 - i)
+                          .map((y) => DropdownMenuItem(value: y, child: Text('$y')))
+                          .toList(),
+                      onChanged: (v) => setState(() => _buildBirthYear = v ?? 1990),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: DropdownButtonFormField<int>(
+                      initialValue: _buildTargetYear,
+                      decoration: const InputDecoration(labelText: 'Năm làm nhà', border: OutlineInputBorder()),
+                      items: List.generate(17, (i) => 2025 + i)
+                          .map((y) => DropdownMenuItem(value: y, child: Text('$y')))
+                          .toList(),
+                      onChanged: (v) => setState(() => _buildTargetYear = v ?? 2026),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  const Text('Giới tính:', style: TextStyle(fontWeight: FontWeight.w600)),
+                  const SizedBox(width: 12),
+                  ChoiceChip(
+                    label: const Text('Nam'),
+                    selected: _buildMale,
+                    selectedColor: AppTheme.blushPink,
+                    onSelected: (_) => setState(() => _buildMale = true),
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text('Nữ'),
+                    selected: !_buildMale,
+                    selectedColor: AppTheme.blushPink,
+                    onSelected: (_) => setState(() => _buildMale = false),
+                  ),
+                  const Spacer(),
+                  FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: AppTheme.goldAccent),
+                    onPressed: () {
+                      setState(() {
+                        _tuoiResult = HcgFengShuiEngine.checkTuoiLamNha(
+                          _buildBirthYear,
+                          _buildTargetYear,
+                          _buildMale,
+                        );
+                      });
+                    },
+                    child: const Text('Xem kết quả', style: TextStyle(fontWeight: FontWeight.w800)),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
 
+        // Conclusion Banner (HCG style)
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: res.isFavorable ? AppTheme.goodGreen : const Color(0xFF1F1F1F),
+            borderRadius: BorderRadius.circular(12),
+            border: res.isFavorable
+                ? null
+                : const Border(left: BorderSide(color: AppTheme.goldAccent, width: 5)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Kết luận cho năm ${res.buildYear}',
+                style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                res.isFavorable ? 'THUẬN ĐỂ CÂN NHẮC LÀM NHÀ' : 'CHƯA THUẬN - NÊN XEM MƯỢN TUỔI',
+                style: const TextStyle(color: Colors.white, fontSize: 16.5, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 2),
+              Text(res.summaryReason, style: const TextStyle(color: Colors.white, fontSize: 13)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // 2-Column Summary Cards
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: _summaryBox(
+                'GIA CHỦ',
+                [
+                  '${res.ownerCanChi} (${res.birthYear})',
+                  'Giới tính: ${res.isMale ? "Nam" : "Nữ"}',
+                  'Tuổi mụ: ${res.ownerTuoiMu}',
+                  'Cung mệnh: ${res.ownerQuai}',
+                  'Nạp âm: ${res.ownerNapAm}',
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _summaryBox(
+                'NĂM LÀM NHÀ',
+                [
+                  '${res.buildCanChi} (${res.buildYear})',
+                  'Nạp âm: ${res.buildNapAm}',
+                  'Ngũ hành: ${res.buildNguHanh}',
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+
+        // 4 Check Cards: Hoang Ốc, Kim Lâu, Thái Bạch, Tam Tai
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+          childAspectRatio: 1.75,
+          children: [
+            _checkCard(res.hoangOc),
+            _checkCard(res.kimLau),
+            _checkCard(res.thaiBach),
+            _checkCard(res.tamTai),
+          ],
+        ),
+        const SizedBox(height: 12),
+
+        // Quan hệ gia chủ <-> năm làm nhà
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppTheme.borderGray),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Quan hệ gia chủ ↔ năm làm nhà', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+              const Divider(height: 14),
+              _relRow('Thiên Can', res.canRelation, res.canRelGood),
+              _relRow('Địa Chi', res.chiRelation, res.chiRelGood),
+              _relRow('Ngũ hành nạp âm', res.nguHanhRelation, true),
+            ],
+          ),
+        ),
+
+        // Gợi ý mượn tuổi (if unfavorable)
+        if (!res.isFavorable && res.borrowSuggestions.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppTheme.blushPink,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppTheme.blushBorder),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Gợi ý các tuổi có thể mượn làm nhà',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5, color: AppTheme.primaryRed),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Các tuổi từ 30 trở lên không phạm Hoang Ốc, Kim Lâu, Thái Bạch, Tam Tai năm ${res.buildYear}.',
+                  style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                ),
+                const SizedBox(height: 10),
+                ...res.borrowSuggestions.map(
+                  (s) => Container(
+                    margin: const EdgeInsets.only(bottom: 6),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          backgroundColor: AppTheme.primaryRed,
+                          foregroundColor: Colors.white,
+                          radius: 18,
+                          child: Text('${s.birthYear % 100}'.padLeft(2, '0'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${s.birthYear} (${s.canChi}) • ${s.tuoiMu} tuổi mụ',
+                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                              ),
+                              Text(
+                                'Với gia chủ: ${s.chiWithOwner} • Với năm xây: ${s.chiWithYear} • ${s.napAm}',
+                                style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _summaryBox(String title, List<String> lines) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.borderGray),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: AppTheme.primaryRed)),
+          const SizedBox(height: 6),
+          ...lines.map((l) => Padding(
+                padding: const EdgeInsets.only(bottom: 3),
+                child: Text(l, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+              )),
+        ],
+      ),
+    );
+  }
+
+  Widget _checkCard(CheckStatus st) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border(
+          top: BorderSide(color: st.isGood ? AppTheme.goodGreen : AppTheme.primaryRed, width: 3),
+          left: const BorderSide(color: AppTheme.borderGray),
+          right: const BorderSide(color: AppTheme.borderGray),
+          bottom: const BorderSide(color: AppTheme.borderGray),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(st.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: st.isGood ? AppTheme.goodBg : AppTheme.badBg,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  st.isGood ? 'TỐT' : 'PHẠM',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    color: st.isGood ? AppTheme.goodGreen : AppTheme.primaryRed,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Text(
+            st.detail,
+            style: const TextStyle(fontSize: 12, color: AppTheme.textMuted, fontWeight: FontWeight.w600),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _relRow(String label, String value, bool good) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: const TextStyle(fontSize: 13, color: AppTheme.textMuted)),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              color: good ? AppTheme.goodGreen : AppTheme.primaryRed,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHuongNhaTab() {
+    final res = HcgFengShuiEngine.checkHuongNha(_houseBirthYear, _houseMale);
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
@@ -254,15 +636,15 @@ class _PhongThuyScreenState extends State<PhongThuyScreen> with SingleTickerProv
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Xem Hướng Nhà Theo Tuổi (Bát Trạch)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppTheme.primaryRed)),
+              const Text('Tra Cứu Hướng Xây Nhà (Chuẩn HCG)', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: AppTheme.primaryRed)),
               const SizedBox(height: 12),
               DropdownButtonFormField<int>(
                 initialValue: _houseBirthYear,
                 decoration: const InputDecoration(labelText: 'Năm sinh gia chủ', border: OutlineInputBorder()),
-                items: List.generate(90, (i) => 1940 + i)
+                items: List.generate(70, (i) => 1950 + i)
                     .map((y) => DropdownMenuItem(value: y, child: Text('$y (${LunarCalendarEngine.canChiYear(y)})')))
                     .toList(),
-                onChanged: (v) => setState(() => _houseBirthYear = v ?? 1996),
+                onChanged: (v) => setState(() => _houseBirthYear = v ?? 1990),
               ),
               const SizedBox(height: 10),
               Row(
@@ -275,22 +657,51 @@ class _PhongThuyScreenState extends State<PhongThuyScreen> with SingleTickerProv
             ],
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
+
+        // Interactive 360° Bát Quái Compass
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppTheme.borderGray),
+          ),
+          child: Column(
+            children: [
+              const Text('La Bàn Bát Quái Tương Tác (Xoay xem thủ công)', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+              const SizedBox(height: 10),
+              BatQuaiCompass(directionByName: res.directionByName),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // HCG Detailed Placement Guidance
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(color: AppTheme.creamSurface, borderRadius: BorderRadius.circular(12)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Quái mệnh: ${bt['quai']} — ${bt['nhom']}', style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: AppTheme.primaryRed)),
+              Text('Quẻ mệnh: ${res.quai} thuộc ${res.nhom}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppTheme.primaryRed)),
+              Text('Ngũ hành: ${res.napAm} (${res.canChi})', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              const Divider(height: 16),
+              const Text('Bố trí phòng ốc hợp phong thủy:', style: TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 6),
+              Text('• Cửa nhà, bàn thờ, phòng ngủ, phòng khách: ${res.doorAltarAdvice}', style: const TextStyle(fontSize: 12.5, height: 1.4)),
+              const SizedBox(height: 4),
+              Text('• Bể cá, đường nước, cầu thang, phòng tắm: ${res.waterStairsAdvice}', style: const TextStyle(fontSize: 12.5, height: 1.4)),
+              const SizedBox(height: 4),
+              Text('• Nhà bếp, nhà vệ sinh, ống thông hơi: ${res.kitchenWcAdvice}', style: const TextStyle(fontSize: 12.5, height: 1.4)),
               const Divider(height: 16),
               const Text('4 Hướng Tốt:', style: TextStyle(fontWeight: FontWeight.w800, color: AppTheme.goodGreen)),
-              const SizedBox(height: 6),
-              ...List.generate(4, (i) => Text('• ${huongTot[i]} — ${totLabels[i]}', style: const TextStyle(fontSize: 13.5, height: 1.4))),
+              const SizedBox(height: 4),
+              ...res.huongTot.map((h) => Text('• ${h['dir']} (${h['type']}): ${h['desc']}', style: const TextStyle(fontSize: 12.5, height: 1.35))),
               const SizedBox(height: 10),
               const Text('4 Hướng Xấu (Nên tránh):', style: TextStyle(fontWeight: FontWeight.w800, color: AppTheme.badOrange)),
-              const SizedBox(height: 6),
-              ...List.generate(4, (i) => Text('• ${huongXau[i]} — ${xauLabels[i]}', style: const TextStyle(fontSize: 13.5, height: 1.4))),
+              const SizedBox(height: 4),
+              ...res.huongXau.map((h) => Text('• ${h['dir']} (${h['type']}): ${h['desc']}', style: const TextStyle(fontSize: 12.5, height: 1.35))),
             ],
           ),
         ),

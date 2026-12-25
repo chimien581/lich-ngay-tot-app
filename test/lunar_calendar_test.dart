@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lich_ngay_tot/core/hcg_feng_shui.dart';
 import 'package:lich_ngay_tot/core/lunar_calendar.dart';
 import 'package:lich_ngay_tot/services/app_update_service.dart';
 
@@ -44,5 +45,32 @@ void main() {
     expect(AppUpdateService.isNewerVersion('1.1.0', '1.0.9'), true);
     expect(AppUpdateService.isNewerVersion('v1.0.0', '1.0.0'), false);
     expect(AppUpdateService.isNewerVersion('0.9.9', '1.0.0'), false);
+  });
+
+  test('HcgFengShuiEngine matches kientruchcg.com results', () {
+    final loban = HcgFengShuiEngine.evaluateLoBan(1080);
+    expect(loban.length, 3);
+    expect(loban[0].cungLon, 'Quý Nhân');
+    expect(loban[0].cungNho, 'Tác quan');
+    expect(loban[0].isGood, true);
+
+    final favorable = HcgFengShuiEngine.checkTuoiLamNha(1990, 2026, true);
+    expect(favorable.isFavorable, true);
+    expect(favorable.hoangOc.detail, 'Tứ Tấn Tài');
+    expect(favorable.kimLau.detail, 'Đoài');
+
+    final unfavorable = HcgFengShuiEngine.checkTuoiLamNha(1991, 2026, true);
+    expect(unfavorable.isFavorable, false);
+    expect(unfavorable.hoangOc.detail, 'Tam Địa Sát');
+    expect(unfavorable.kimLau.detail, 'Khôn · Kim Lâu Thân');
+    expect(unfavorable.borrowSuggestions.isNotEmpty, true);
+
+    final huongNam = HcgFengShuiEngine.checkHuongNha(1990, true);
+    expect(huongNam.quai, 'Khảm (Thủy)');
+    expect(huongNam.nhom, 'Đông Tứ Mệnh');
+
+    final huongNu = HcgFengShuiEngine.checkHuongNha(1990, false);
+    expect(huongNu.quai, 'Cấn (Thổ)');
+    expect(huongNu.nhom, 'Tây Tứ Mệnh');
   });
 }
