@@ -307,6 +307,20 @@ class LichNgayTotService {
       return;
     }
 
+    if (tag == 'table') {
+      for (final row in el.querySelectorAll('tr')) {
+        final cells = row
+            .querySelectorAll('th, td')
+            .map((c) => c.text.replaceAll(RegExp(r'\s+'), ' ').trim())
+            .where((c) => c.isNotEmpty)
+            .toList();
+        if (cells.isNotEmpty) {
+          blocks.add(ArticleBlock(type: ArticleBlockType.paragraph, content: cells.join(' • ')));
+        }
+      }
+      return;
+    }
+
     if (tag == 'p' || tag == 'li') {
       for (final img in el.querySelectorAll('img')) {
         final src = img.attributes['data-src'] ?? img.attributes['data-original'] ?? img.attributes['src'] ?? '';

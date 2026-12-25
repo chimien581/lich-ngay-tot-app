@@ -2,6 +2,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
+class _SpeakChunk {
+  final int segmentIndex;
+  final String text;
+
+  const _SpeakChunk({required this.segmentIndex, required this.text});
+}
+
 class VoiceService extends ChangeNotifier {
   VoiceService._();
   static final VoiceService instance = VoiceService._();
@@ -16,13 +23,20 @@ class VoiceService extends ChangeNotifier {
   String _activeSpeakId = '';
   double _speechRate = 0.48;
 
-  final List<String> _chunks = [];
+  final List<_SpeakChunk> _chunks = [];
   int _chunkIdx = 0;
 
   bool get isSpeaking => _isSpeaking;
   bool get isListening => _isListening;
   String get activeSpeakId => _activeSpeakId;
   double get speechRate => _speechRate;
+
+  int? get currentSegmentIndex {
+    if (!_isSpeaking || _chunkIdx < 0 || _chunkIdx >= _chunks.length) {
+      return null;
+    }
+    return _chunks[_chunkIdx].segmentIndex;
+  }
 
   Future<void> _ensureTts() async {
     if (_ttsInitialized) return;
@@ -35,7 +49,8 @@ class VoiceService extends ChangeNotifier {
       _tts.setCompletionHandler(() {
         if (_chunkIdx + 1 < _chunks.length && _isSpeaking) {
           _chunkIdx++;
-          _tts.speak(_chunks[_chunkIdx]);
+          notifyListeners();
+          _tts.speak(_chunks[_chunkIdx].text);
         } else {
           _isSpeaking = false;
           _activeSpeakId = '';
@@ -67,7 +82,10 @@ class VoiceService extends ChangeNotifier {
   Future<void> speak(String text, {String id = 'default'}) async {
     final clean = text.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (clean.isEmpty) return;
+    await speakSegments([clean], id: id);
+  }
 
+  Future<void> speakSegments(List<String> segments, {String id = 'default'}) async {
     if (_isSpeaking && _activeSpeakId == id) {
       await stopSpeaking();
       return;
@@ -76,19 +94,28 @@ class VoiceService extends ChangeNotifier {
     await stopSpeaking();
     await _ensureTts();
 
-    _chunks
-      ..clear()
-      ..addAll(_splitIntoChunks(clean, 1500));
+    _chunks.clear();
+    for (int i = 0; i < segments.length; i++) {
+      final clean = segments[i].replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (clean.isEmpty) continue;
+      for (final sub in _splitIntoChunks(clean, 850)) {
+        _chunks.add(_SpeakChunk(segmentIndex: i, text: sub));
+      }
+    }
+
+    if (_chunks.isEmpty) return;
+
     _chunkIdx = 0;
     _isSpeaking = true;
     _activeSpeakId = id;
     notifyListeners();
 
     try {
-      await _tts.speak(_chunks[0]);
+      await _tts.speak(_chunks[0].text);
     } catch (_) {
       _isSpeaking = false;
       _activeSpeakId = '';
+      _chunks.clear();
       notifyListeners();
     }
   }
@@ -177,7 +204,7 @@ class VoiceService extends ChangeNotifier {
     while (start < text.length) {
       int end = (start + maxLen).clamp(0, text.length);
       if (end < text.length) {
-        final dot = text.lastIndexOf('.', end);
+        final dot = text.lastIndexOf(RegExp(r'[.!?]'), end);
         if (dot > start + maxLen ~/ 2) {
           end = dot + 1;
         }

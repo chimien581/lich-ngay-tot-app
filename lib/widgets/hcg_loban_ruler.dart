@@ -15,7 +15,7 @@ class HcgLoBanRulerWidget extends StatefulWidget {
 class _HcgLoBanRulerWidgetState extends State<HcgLoBanRulerWidget> {
   late double _mmValue;
   late final TextEditingController _mmCtrl;
-  static const double _pxPerMm = 3.2;
+  static const double _pxPerMm = 5.4;
 
   @override
   void initState() {
@@ -296,7 +296,7 @@ class _HcgLoBanRulerWidgetState extends State<HcgLoBanRulerWidget> {
           ),
         ),
         SizedBox(
-          height: 82,
+          height: 98,
           width: double.infinity,
           child: CustomPaint(
             painter: _LoBanTapePainter(
@@ -372,7 +372,7 @@ class _LoBanTapePainter extends CustomPainter {
       }
     }
 
-    // 2. Draw Cung Lớn (row 1: 26..52) and Cung Nhỏ (row 2: 52..78) + bottom red/black bar (78..82)
+    // 2. Draw Cung Lớn (row 1: 26..56) and Cung Nhỏ (row 2: 56..92) + bottom red/black bar (92..97)
     final double subWidthMm = cycleMm / cungNho.length;
     final double bigWidthMm = cycleMm / cungLon.length;
 
@@ -388,23 +388,24 @@ class _LoBanTapePainter extends CustomPainter {
       final x2 = centerX + ((b + 1) * bigWidthMm - centerMm) * pxPerMm;
 
       // Top & vertical borders
-      canvas.drawRect(Rect.fromLTRB(x1, rulerTopH, x2, 52), borderPaint..style = PaintingStyle.stroke);
+      canvas.drawRect(Rect.fromLTRB(x1, rulerTopH, x2, 56), borderPaint..style = PaintingStyle.stroke);
 
       // Bottom thick color bar
       final barPaint = Paint()..color = txtColor;
-      canvas.drawRect(Rect.fromLTRB(x1, 77, x2, 81), barPaint);
+      canvas.drawRect(Rect.fromLTRB(x1, 92, x2, 97), barPaint);
 
       // Cung Lớn label
       final tpBig = TextPainter(
         text: TextSpan(
           text: cungLon[bigIdx],
-          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: txtColor),
+          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: txtColor),
         ),
         textDirection: TextDirection.ltr,
+        textAlign: TextAlign.center,
         maxLines: 1,
-      )..layout(maxWidth: (x2 - x1 - 4).clamp(1, 500));
+      )..layout(maxWidth: (x2 - x1 - 6).clamp(1, 500));
       if (x2 - x1 > tpBig.width + 4) {
-        tpBig.paint(canvas, Offset((x1 + x2) / 2 - tpBig.width / 2, rulerTopH + 6));
+        tpBig.paint(canvas, Offset((x1 + x2) / 2 - tpBig.width / 2, rulerTopH + 8));
       }
     }
 
@@ -421,19 +422,24 @@ class _LoBanTapePainter extends CustomPainter {
       final x1 = centerX + (s * subWidthMm - centerMm) * pxPerMm;
       final x2 = centerX + ((s + 1) * subWidthMm - centerMm) * pxPerMm;
 
-      canvas.drawRect(Rect.fromLTRB(x1, 52, x2, 77), borderPaint..style = PaintingStyle.stroke);
+      canvas.drawRect(Rect.fromLTRB(x1, 56, x2, 92), borderPaint..style = PaintingStyle.stroke);
 
       final tpSub = TextPainter(
         text: TextSpan(
           text: cungNho[subIdx],
-          style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: txtColor),
+          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: txtColor, height: 1.15),
         ),
         textDirection: TextDirection.ltr,
-        maxLines: 1,
+        textAlign: TextAlign.center,
+        maxLines: 2,
       )..layout(maxWidth: (x2 - x1 - 4).clamp(1, 300));
-      if (x2 - x1 > 16) {
-        tpSub.paint(canvas, Offset((x1 + x2) / 2 - tpSub.width / 2, 58));
-      }
+      tpSub.paint(
+        canvas,
+        Offset(
+          (x1 + x2) / 2 - tpSub.width / 2,
+          56 + (36 - tpSub.height) / 2,
+        ),
+      );
     }
   }
 

@@ -5,6 +5,7 @@ import '../core/theme.dart';
 import '../models/models.dart';
 import '../services/lichngaytot_service.dart';
 import '../services/user_profile_service.dart';
+import '../services/voice_service.dart';
 import '../widgets/article_card.dart';
 import '../widgets/bat_quai_compass.dart';
 import '../widgets/hcg_loban_ruler.dart';
@@ -50,6 +51,8 @@ class _PhongThuyScreenState extends State<PhongThuyScreen> with SingleTickerProv
   bool _checkPhone = false;
   bool _loadingNum = false;
   NumerologyReport? _numReport;
+  final Map<int, GlobalKey> _numSegKeys = {};
+  int? _lastNumSeg;
 
   // 5. Kiến thức
   List<ArticleItem> _articles = [];
@@ -59,6 +62,7 @@ class _PhongThuyScreenState extends State<PhongThuyScreen> with SingleTickerProv
   void initState() {
     super.initState();
     _tabController = TabController(length: 5, vsync: this);
+    VoiceService.instance.addListener(_onNumVoiceTick);
     _mmCtrl = TextEditingController(text: _mmValue.round().toString());
     final p = widget.profileService.profile;
     if (p.isConfigured) {
@@ -76,6 +80,7 @@ class _PhongThuyScreenState extends State<PhongThuyScreen> with SingleTickerProv
 
   @override
   void dispose() {
+    VoiceService.instance.removeListener(_onNumVoiceTick);
     _tabController.dispose();
     _mmCtrl.dispose();
     _numNameCtrl.dispose();
@@ -583,6 +588,29 @@ class _PhongThuyScreenState extends State<PhongThuyScreen> with SingleTickerProv
     );
   }
 
+  void _onNumVoiceTick() {
+    if (!mounted) return;
+    final voice = VoiceService.instance;
+    if (voice.activeSpeakId == 'numerology_report' && voice.currentSegmentIndex != null) {
+      final segIdx = voice.currentSegmentIndex!;
+      if (segIdx != _lastNumSeg) {
+        _lastNumSeg = segIdx;
+        final keyCtx = _numSegKeys[segIdx]?.currentContext;
+        if (keyCtx != null) {
+          Scrollable.ensureVisible(
+            keyCtx,
+            duration: const Duration(milliseconds: 350),
+            alignment: 0.25,
+          );
+        }
+      }
+      setState(() {});
+    } else if (_lastNumSeg != null) {
+      _lastNumSeg = null;
+      setState(() {});
+    }
+  }
+
   Future<void> _lookupThanSoHoc() async {
     final name = _numNameCtrl.text.trim();
     if (name.isEmpty) {
@@ -809,12 +837,14 @@ class _PhongThuyScreenState extends State<PhongThuyScreen> with SingleTickerProv
                 VoiceReadButton(
                   speakId: 'numerology_report',
                   compact: true,
-                  label: 'Nghe AI đọc luận giải',
-                  textBuilder: () {
+                  label: 'Nghe AI đọc toàn bộ',
+                  segmentsBuilder: () {
                     final r = _numReport!;
                     final idxStr = r.indices.map((e) => '${e.label} ${e.value}').join(', ');
-                    final bodyStr = r.blocks.take(12).map((b) => b.content).join('. ');
-                    return '${r.fullName}. ${r.birthDateText}. Số chủ đạo là ${r.mainNumber}. $idxStr. $bodyStr';
+                    return [
+                      '${r.fullName}. ${r.birthDateText}. Số chủ đạo là ${r.mainNumber}. $idxStr.',
+                      ...r.blocks.where((b) => b.type != ArticleBlockType.image).map((b) => b.content),
+                    ];
                   },
                 ),
               ],
@@ -853,32 +883,103 @@ class _PhongThuyScreenState extends State<PhongThuyScreen> with SingleTickerProv
             ),
           ],
           const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppTheme.borderGray),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: _numReport!.blocks.map((b) {
-                if (b.type == ArticleBlockType.heading) {
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 12, bottom: 4),
-                    child: Text(
-                      b.content,
-                      style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: AppTheme.primaryRed),
-                    ),
-                  );
-                }
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(b.content, style: const TextStyle(fontSize: 13.5, height: 1.45, color: AppTheme.textDark)),
-                );
-              }).toList(),
-            ),
-          ),
+          ...() {
+            final voice = VoiceService.instance;
+            final activeSeg = voice.activeSpeakId == 'numerology_report' ? voice.currentSegmentIndex : null;
+            int segCursor = 1; // 0 is the intro summary
+            final List<Widget> cards = [];
+            String currentHeading = 'Luận giải chi tiết';
+            int? currentHeadingSeg;
+            List<(int segIdx, ArticleBlock block)> currentItems = [];
+
+            void flushSection() {
+              if (currentItems.isEmpty && currentHeadingSeg == null) return;
+              cards.add(
+                Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppTheme.borderGray),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.03),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        key: currentHeadingSeg != null ? _numSegKeys.putIfAbsent(currentHeadingSeg, () => GlobalKey()) : null,
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: (currentHeadingSeg != null && activeSeg == currentHeadingSeg)
+                              ? const Color(0xFFFFF3C4)
+                              : AppTheme.blushPink,
+                          border: const Border(left: BorderSide(color: AppTheme.primaryRed, width: 4)),
+                        ),
+                        child: Text(
+                          currentHeading,
+                          style: const TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.primaryRed,
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: currentItems.map((entry) {
+                            final isCurrent = activeSeg == entry.$1;
+                            final key = _numSegKeys.putIfAbsent(entry.$1, () => GlobalKey());
+                            return AnimatedContainer(
+                              key: key,
+                              duration: const Duration(milliseconds: 220),
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: isCurrent ? const EdgeInsets.all(8) : EdgeInsets.zero,
+                              decoration: isCurrent
+                                  ? BoxDecoration(
+                                      color: const Color(0xFFFFF3C4),
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: const Border(left: BorderSide(color: AppTheme.primaryRed, width: 3.5)),
+                                    )
+                                  : null,
+                              child: Text(
+                                entry.$2.content,
+                                style: const TextStyle(fontSize: 13.5, height: 1.5, color: AppTheme.textDark),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+              currentItems = [];
+            }
+
+            for (final b in _numReport!.blocks) {
+              if (b.type == ArticleBlockType.image) continue;
+              final sIdx = segCursor++;
+              if (b.type == ArticleBlockType.heading) {
+                flushSection();
+                currentHeading = b.content;
+                currentHeadingSeg = sIdx;
+              } else {
+                currentItems.add((sIdx, b));
+              }
+            }
+            flushSection();
+            return cards;
+          }(),
         ],
       ],
     );

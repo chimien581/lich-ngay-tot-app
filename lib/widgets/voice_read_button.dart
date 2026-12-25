@@ -4,17 +4,28 @@ import '../services/voice_service.dart';
 
 class VoiceReadButton extends StatelessWidget {
   final String speakId;
-  final String Function() textBuilder;
+  final String Function()? textBuilder;
+  final List<String> Function()? segmentsBuilder;
   final String label;
   final bool compact;
 
   const VoiceReadButton({
     super.key,
     required this.speakId,
-    required this.textBuilder,
+    this.textBuilder,
+    this.segmentsBuilder,
     this.label = 'Nghe đọc AI',
     this.compact = false,
   });
+
+  void _trigger() {
+    final voice = VoiceService.instance;
+    if (segmentsBuilder != null) {
+      voice.speakSegments(segmentsBuilder!(), id: speakId);
+    } else if (textBuilder != null) {
+      voice.speak(textBuilder!(), id: speakId);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +37,7 @@ class VoiceReadButton extends StatelessWidget {
 
         if (compact) {
           return InkWell(
-            onTap: () => voice.speak(textBuilder(), id: speakId),
+            onTap: _trigger,
             borderRadius: BorderRadius.circular(20),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -69,7 +80,7 @@ class VoiceReadButton extends StatelessWidget {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 14),
             ),
-            onPressed: () => voice.speak(textBuilder(), id: speakId),
+            onPressed: _trigger,
             icon: Icon(
               isPlayingThis ? Icons.stop_circle_outlined : Icons.record_voice_over,
               size: 20,
