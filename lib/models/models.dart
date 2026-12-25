@@ -279,3 +279,28 @@ class CategoryChannel {
     required this.subtitle,
   });
 }
+
+class NumerologyIndex {
+  final String label;
+  final String value;
+
+  const NumerologyIndex({required this.label, required this.value});
+}
+
+class NumerologyReport {
+  final String fullName;
+  final String birthDateText;
+  final String mainNumber;
+  final List<NumerologyIndex> indices;
+  final List<ArticleBlock> blocks;
+  final bool isFromWeb;
+
+  const NumerologyReport({
+    required this.fullName,
+    required this.birthDateText,
+    required this.mainNumber,
+    required this.indices,
+    required this.blocks,
+    required this.isFromWeb,
+  });
+}

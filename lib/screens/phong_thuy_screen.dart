@@ -35,9 +35,18 @@ class _PhongThuyScreenState extends State<PhongThuyScreen> with SingleTickerProv
   int _houseBirthYear = 1990;
   bool _houseMale = true;
 
-  // 4. Thần Số Học
+  // 4. Thần Số Học (lichngaytot.com/tra-cuu-than-so-hoc.html)
   final _numNameCtrl = TextEditingController();
+  final _numNickCtrl = TextEditingController();
+  final _partnerNameCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
+  bool _numMale = true;
   DateTime _numBirthDate = DateTime(1996, 12, 24);
+  bool _checkCouple = false;
+  DateTime _partnerBirthDate = DateTime(1996, 1, 1);
+  bool _checkPhone = false;
+  bool _loadingNum = false;
+  NumerologyReport? _numReport;
 
   // 5. Kiến thức
   List<ArticleItem> _articles = [];
@@ -56,6 +65,7 @@ class _PhongThuyScreenState extends State<PhongThuyScreen> with SingleTickerProv
       _houseMale = p.isMale;
       _numNameCtrl.text = p.name;
       _numBirthDate = p.birthDate!;
+      _numMale = p.isMale;
     }
     _tuoiResult = HcgFengShuiEngine.checkTuoiLamNha(_buildBirthYear, _buildTargetYear, _buildMale);
     _loadArticles();
@@ -66,6 +76,9 @@ class _PhongThuyScreenState extends State<PhongThuyScreen> with SingleTickerProv
     _tabController.dispose();
     _mmCtrl.dispose();
     _numNameCtrl.dispose();
+    _numNickCtrl.dispose();
+    _partnerNameCtrl.dispose();
+    _phoneCtrl.dispose();
     super.dispose();
   }
 
@@ -709,8 +722,60 @@ class _PhongThuyScreenState extends State<PhongThuyScreen> with SingleTickerProv
     );
   }
 
+  Future<void> _lookupThanSoHoc() async {
+    final name = _numNameCtrl.text.trim();
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Vui lòng nhập họ tên khai sinh (*).')),
+      );
+      return;
+    }
+    setState(() => _loadingNum = true);
+    final webReport = await LichNgayTotService.fetchThanSoHoc(
+      fullName: name,
+      nickName: _numNickCtrl.text,
+      isMale: _numMale,
+      birthDate: _numBirthDate,
+      checkCouple: _checkCouple,
+      partnerName: _partnerNameCtrl.text,
+      partnerBirthDate: _partnerBirthDate,
+      checkPhone: _checkPhone,
+      phoneNumbers: _phoneCtrl.text,
+    );
+
+    if (!mounted) return;
+    if (webReport != null) {
+      setState(() {
+        _numReport = webReport;
+        _loadingNum = false;
+      });
+    } else {
+      final fallback = LunarCalendarEngine.thanSoHoc(name, _numBirthDate);
+      setState(() {
+        _numReport = NumerologyReport(
+          fullName: 'Họ và tên: $name',
+          birthDateText: 'Ngày sinh: ${_numBirthDate.day}/${_numBirthDate.month}/${_numBirthDate.year}',
+          mainNumber: '${fallback['soChuDao']}',
+          indices: [
+            NumerologyIndex(label: 'Sứ mệnh', value: '${fallback['suMenh']}'),
+            NumerologyIndex(label: 'Linh hồn', value: '${fallback['linhHon']}'),
+            NumerologyIndex(label: 'Nhân cách', value: '${fallback['nhanCach']}'),
+            NumerologyIndex(label: 'Ngày sinh', value: '${fallback['ngaySinh']}'),
+          ],
+          blocks: const [
+            ArticleBlock(
+              type: ArticleBlockType.paragraph,
+              content: 'Đang hiển thị kết quả tính toán ngoại tuyến. Kết nối mạng để tải đầy đủ 20 mục luận giải chi tiết từ lichngaytot.com.',
+            ),
+          ],
+          isFromWeb: false,
+        );
+        _loadingNum = false;
+      });
+    }
+  }
+
   Widget _buildThanSoTab() {
-    final res = LunarCalendarEngine.thanSoHoc(_numNameCtrl.text, _numBirthDate);
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
@@ -724,71 +789,222 @@ class _PhongThuyScreenState extends State<PhongThuyScreen> with SingleTickerProv
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Tra Cứu Thần Số Học Online', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppTheme.primaryRed)),
+              const Text(
+                'Thần Số Học Online (Nguồn: lichngaytot.com)',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppTheme.primaryRed),
+              ),
               const SizedBox(height: 12),
               TextField(
                 controller: _numNameCtrl,
-                onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(labelText: 'Họ và tên đầy đủ', border: OutlineInputBorder()),
+                decoration: const InputDecoration(
+                  labelText: 'Nhập họ tên khai sinh *',
+                  border: OutlineInputBorder(),
+                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                ),
               ),
               const SizedBox(height: 10),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.cake, color: AppTheme.primaryRed),
-                label: Text('Ngày sinh: ${_numBirthDate.day}/${_numBirthDate.month}/${_numBirthDate.year}', style: const TextStyle(color: AppTheme.textDark, fontWeight: FontWeight.w700)),
-                onPressed: () async {
-                  final picked = await showDatePicker(
-                    context: context,
-                    initialDate: _numBirthDate,
-                    firstDate: DateTime(1920),
-                    lastDate: DateTime(2030),
-                  );
-                  if (picked != null) setState(() => _numBirthDate = picked);
-                },
+              TextField(
+                controller: _numNickCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Nhập tên thường dùng (nếu có)',
+                  border: OutlineInputBorder(),
+                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.cake, color: AppTheme.primaryRed, size: 18),
+                      label: Text(
+                        '${_numBirthDate.day}/${_numBirthDate.month}/${_numBirthDate.year}',
+                        style: const TextStyle(color: AppTheme.textDark, fontWeight: FontWeight.w700),
+                      ),
+                      onPressed: () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: _numBirthDate,
+                          firstDate: DateTime(1900),
+                          lastDate: DateTime(2100),
+                        );
+                        if (picked != null) setState(() => _numBirthDate = picked);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text('Nam'),
+                    selected: _numMale,
+                    selectedColor: AppTheme.blushPink,
+                    onSelected: (_) => setState(() => _numMale = true),
+                  ),
+                  const SizedBox(width: 6),
+                  ChoiceChip(
+                    label: const Text('Nữ'),
+                    selected: !_numMale,
+                    selectedColor: AppTheme.blushPink,
+                    onSelected: (_) => setState(() => _numMale = false),
+                  ),
+                ],
+              ),
+              CheckboxListTile(
+                title: const Text('Xem tương hợp tình duyên, hôn nhân', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                value: _checkCouple,
+                contentPadding: EdgeInsets.zero,
+                activeColor: AppTheme.primaryRed,
+                onChanged: (v) => setState(() => _checkCouple = v ?? false),
+              ),
+              if (_checkCouple) ...[
+                TextField(
+                  controller: _partnerNameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Họ tên người yêu / vợ / chồng',
+                    border: OutlineInputBorder(),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.favorite_border, color: AppTheme.primaryRed, size: 18),
+                  label: Text(
+                    'Ngày sinh đối phương: ${_partnerBirthDate.day}/${_partnerBirthDate.month}/${_partnerBirthDate.year}',
+                    style: const TextStyle(color: AppTheme.textDark, fontWeight: FontWeight.w600),
+                  ),
+                  onPressed: () async {
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: _partnerBirthDate,
+                      firstDate: DateTime(1900),
+                      lastDate: DateTime(2100),
+                    );
+                    if (picked != null) setState(() => _partnerBirthDate = picked);
+                  },
+                ),
+              ],
+              CheckboxListTile(
+                title: const Text('Xem số điện thoại hợp', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                value: _checkPhone,
+                contentPadding: EdgeInsets.zero,
+                activeColor: AppTheme.primaryRed,
+                onChanged: (v) => setState(() => _checkPhone = v ?? false),
+              ),
+              if (_checkPhone)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: TextField(
+                    controller: _phoneCtrl,
+                    maxLines: 3,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(
+                      labelText: 'Nhập tối đa 3 số điện thoại (mỗi dòng 1 số)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+              SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: AppTheme.goldAccent),
+                  icon: _loadingNum
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : const Icon(Icons.search),
+                  label: const Text('TRA CỨU NGAY', style: TextStyle(fontWeight: FontWeight.w800)),
+                  onPressed: _loadingNum ? null : _lookupThanSoHoc,
+                ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 14),
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: 1.45,
-          children: [
-            _numCard('Số Chủ Đạo', res['soChuDao']!, true),
-            _numCard('Chỉ Số Sứ Mệnh', res['suMenh']!, false),
-            _numCard('Chỉ Số Linh Hồn', res['linhHon']!, false),
-            _numCard('Chỉ Số Nhân Cách', res['nhanCach']!, false),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _numCard(String title, int val, bool highlight) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: highlight ? AppTheme.primaryRed : Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: highlight ? AppTheme.primaryRed : AppTheme.borderGray),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            '$val',
-            style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800, color: highlight ? Colors.white : AppTheme.primaryRed),
+        if (_numReport != null) ...[
+          const SizedBox(height: 14),
+          // Main Số Chủ Đạo Banner
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(colors: [AppTheme.primaryRed, AppTheme.darkRed]),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Column(
+              children: [
+                Text(_numReport!.fullName, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
+                if (_numReport!.birthDateText.isNotEmpty)
+                  Text(_numReport!.birthDateText, style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+                const SizedBox(height: 8),
+                const Text('SỐ CHỦ ĐẠO', style: TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 1)),
+                Text(
+                  _numReport!.mainNumber,
+                  style: const TextStyle(color: Colors.white, fontSize: 44, fontWeight: FontWeight.w900),
+                ),
+                Text(
+                  _numReport!.isFromWeb ? 'Dữ liệu trực tiếp từ lichngaytot.com' : 'Chế độ ngoại tuyến',
+                  style: const TextStyle(color: Colors.white70, fontSize: 11),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            title,
-            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: highlight ? Colors.white : AppTheme.textDark),
+          if (_numReport!.indices.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                childAspectRatio: 1.35,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+              ),
+              itemCount: _numReport!.indices.length,
+              itemBuilder: (ctx, i) {
+                final idx = _numReport!.indices[i];
+                return Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppTheme.borderGray),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(idx.value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppTheme.primaryRed)),
+                      Text(idx.label, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ],
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppTheme.borderGray),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: _numReport!.blocks.map((b) {
+                if (b.type == ArticleBlockType.heading) {
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 12, bottom: 4),
+                    child: Text(
+                      b.content,
+                      style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: AppTheme.primaryRed),
+                    ),
+                  );
+                }
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(b.content, style: const TextStyle(fontSize: 13.5, height: 1.45, color: AppTheme.textDark)),
+                );
+              }).toList(),
+            ),
           ),
         ],
-      ),
+      ],
     );
   }
 

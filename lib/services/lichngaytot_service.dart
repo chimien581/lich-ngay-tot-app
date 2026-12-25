@@ -332,4 +332,95 @@ class LichNgayTotService {
       }
     }
   }
+
+  static Future<NumerologyReport?> fetchThanSoHoc({
+    required String fullName,
+    String nickName = '',
+    required bool isMale,
+    required DateTime birthDate,
+    bool checkCouple = false,
+    String partnerName = '',
+    DateTime? partnerBirthDate,
+    bool checkPhone = false,
+    String phoneNumbers = '',
+  }) async {
+    try {
+      final url = '$baseUrl/tra-cuu-than-so-hoc.html';
+      final reqHeaders = Map<String, String>.from(_headers);
+      reqHeaders['Content-Type'] = 'application/x-www-form-urlencoded; charset=UTF-8';
+      reqHeaders['Origin'] = baseUrl;
+      reqHeaders['Referer'] = url;
+      if (sessionCookie.isNotEmpty) {
+        reqHeaders['Cookie'] = sessionCookie;
+      }
+
+      final body = <String, String>{
+        'FullName': fullName.trim(),
+        'NickName': nickName.trim(),
+        'Gender': isMale ? 'Nam' : 'Nữ',
+        'Day': '${birthDate.day}',
+        'Month': '${birthDate.month}',
+        'Year': '${birthDate.year}',
+        'CheckCouple': checkCouple ? 'true' : 'false',
+        'CheckPhone': checkPhone ? 'true' : 'false',
+      };
+      if (checkCouple && partnerBirthDate != null) {
+        body['PartnerName'] = partnerName.trim();
+        body['PartnerDay'] = '${partnerBirthDate.day}';
+        body['PartnerMonth'] = '${partnerBirthDate.month}';
+        body['PartnerYear'] = '${partnerBirthDate.year}';
+      }
+      if (checkPhone) {
+        body['PhoneNumbers'] = phoneNumbers.trim();
+      }
+
+      final resp = await http
+          .post(Uri.parse(url), headers: reqHeaders, body: body)
+          .timeout(const Duration(seconds: 20));
+
+      if (resp.statusCode != 200) return null;
+
+      final doc = html_parser.parse(resp.body);
+      final box = doc.querySelector('.box-result');
+      if (box == null) return null;
+
+      for (final ad in box.querySelectorAll('script, style, .advbox, .navBox')) {
+        ad.remove();
+      }
+
+      final titleName = box.querySelector('.tsh-title-result')?.text.replaceAll(RegExp(r'\s+'), ' ').trim() ?? fullName;
+      final birthText = box.querySelector('.tsh-ns')?.text.replaceAll(RegExp(r'\s+'), ' ').trim() ?? '';
+      final mainNum = box.querySelector('.tsh-num-result')?.text.replaceAll(RegExp(r'\s+'), ' ').trim() ?? '';
+
+      final List<NumerologyIndex> indices = [];
+      for (final item in box.querySelectorAll('.tsh-item-circle')) {
+        final lbl = item.querySelector('.tsh-fs-1')?.text.replaceAll(RegExp(r'\s+'), ' ').trim() ?? '';
+        final val = item.querySelector('.tsh-fs-2')?.text.replaceAll(RegExp(r'\s+'), ' ').trim() ?? '';
+        if (lbl.isNotEmpty && val.isNotEmpty) {
+          indices.add(NumerologyIndex(label: lbl, value: val));
+        }
+      }
+
+      final List<ArticleBlock> blocks = [];
+      for (final child in box.children) {
+        if (child.classes.contains('bg-result1') || child.querySelector('.tsh-num-result') != null) {
+          continue;
+        }
+        _extractBlocks(child, blocks);
+      }
+
+      if (mainNum.isEmpty && blocks.isEmpty) return null;
+
+      return NumerologyReport(
+        fullName: titleName,
+        birthDateText: birthText,
+        mainNumber: mainNum,
+        indices: indices,
+        blocks: blocks,
+        isFromWeb: true,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
 }
