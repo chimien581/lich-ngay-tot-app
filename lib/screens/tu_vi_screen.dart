@@ -221,20 +221,42 @@ class _TuViScreenState extends State<TuViScreen> with SingleTickerProviderStateM
       padding: const EdgeInsets.all(14),
       children: [
         Container(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: AppTheme.blushPink,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppTheme.blushBorder),
+            gradient: const LinearGradient(
+              colors: [AppTheme.primaryRed, AppTheme.darkRed],
+            ),
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: [
+              BoxShadow(
+                color: AppTheme.primaryRed.withValues(alpha: 0.2),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
           ),
           child: const Row(
             children: [
-              Icon(Icons.verified, color: AppTheme.primaryRed, size: 20),
-              SizedBox(width: 10),
+              CircleAvatar(
+                backgroundColor: Color(0xFFFFD875),
+                foregroundColor: AppTheme.darkRed,
+                child: Icon(Icons.verified, size: 20),
+              ),
+              SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  'Chọn mục bên dưới để tra cứu trực tiếp theo ngày tháng năm sinh, giờ sinh, tuổi... giữ nguyên 100% nội dung từ lichngaytot.com.',
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.textDark),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '12 Công Cụ Tử Vi Chính Thống',
+                      style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: Colors.white),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Tra cứu theo ngày sinh, giờ sinh, tuổi trực tiếp từ lichngaytot.com — không quảng cáo.',
+                      style: TextStyle(fontSize: 11.5, color: Colors.white70),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -274,13 +296,44 @@ class _TuViScreenState extends State<TuViScreen> with SingleTickerProviderStateM
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(item.icon, color: AppTheme.primaryRed, size: 22),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: const BoxDecoration(
+                            color: AppTheme.blushPink,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(item.icon, color: AppTheme.primaryRed, size: 18),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: (item.isArticleFeed || item.isSingleArticle)
+                                ? AppTheme.iceBlue
+                                : AppTheme.goodBg,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            (item.isArticleFeed || item.isSingleArticle) ? 'Bài viết' : 'Tra cứu',
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              color: (item.isArticleFeed || item.isSingleArticle)
+                                  ? const Color(0xFF1D4ED8)
+                                  : AppTheme.goodGreen,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 6),
                     Text(
                       item.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: AppTheme.textDark, height: 1.2),
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: AppTheme.textDark, height: 1.2),
                     ),
                     const SizedBox(height: 2),
                     Text(

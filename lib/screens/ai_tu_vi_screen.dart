@@ -50,6 +50,9 @@ class _AiTuViScreenState extends State<AiTuViScreen> with SingleTickerProviderSt
   bool _loadingWeb = true;
   int _progress = 0;
   bool _waitingReply = false;
+  bool _showNotebookVoiceDock = true;
+  int _notebookVoiceMode = 0; // 0: Đặt câu hỏi, 1: Tạo nội dung
+  final TextEditingController _notebookVoiceCtrl = TextEditingController();
   final List<_ChatMessage> _messages = [];
 
   @override
@@ -92,6 +95,7 @@ class _AiTuViScreenState extends State<AiTuViScreen> with SingleTickerProviderSt
     widget.authService.removeListener(_onProfileChanged);
     _tabController.dispose();
     _questionCtrl.dispose();
+    _notebookVoiceCtrl.dispose();
     _chatScrollCtrl.dispose();
     super.dispose();
   }
@@ -561,9 +565,250 @@ class _AiTuViScreenState extends State<AiTuViScreen> with SingleTickerProviderSt
     );
   }
 
+  Future<void> _injectPromptToNotebookWeb(String raw) async {
+    final q = raw.trim();
+    if (q.isEmpty || _controller == null) return;
+    final escaped = jsonEncode(q);
+    final js = '''
+      (function() {
+        var text = $escaped;
+        var input = document.querySelector('textarea') || document.querySelector('[contenteditable="true"]');
+        if (!input) return false;
+        input.focus();
+        if (input.tagName === 'TEXTAREA' || input.tagName === 'INPUT') {
+          var setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
+          if (setter) setter.call(input, text);
+          else input.value = text;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        } else {
+          input.innerText = text;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        setTimeout(function() {
+          var btn = document.querySelector('button[aria-label*="Send"], button[aria-label*="Gửi"], button[type="submit"]');
+          if (btn && !btn.disabled) {
+            btn.click();
+          } else {
+            input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
+          }
+        }, 150);
+        return true;
+      })();
+    ''';
+    try {
+      final res = await _controller!.runJavaScriptReturningResult(js);
+      if (res.toString() == 'true') {
+        _notebookVoiceCtrl.clear();
+        if (mounted) FocusScope.of(context).unfocus();
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Vui lòng đăng nhập Google và mở khung chat NotebookLM bên dưới.')),
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _visualizeNotebookAnswer() async {
+    final text = await _extractLatestNotebookAnswer();
+    if (!mounted) return;
+    if (text == null || text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Chưa có câu trả lời trên NotebookLM để trực quan hóa.')),
+      );
+      return;
+    }
+
+    final lines = text.split('\n').where((l) => l.trim().isNotEmpty).toList();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.72,
+        maxChildSize: 0.92,
+        minChildSize: 0.45,
+        builder: (ctx, scrollCtrl) => Column(
+          children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(color: AppTheme.borderGray, borderRadius: BorderRadius.circular(2)),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: Row(
+                children: [
+                  const Icon(Icons.auto_awesome, color: AppTheme.primaryRed),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'Trực quan hóa nội dung NotebookLM',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  VoiceReadButton(
+                    speakId: 'notebook_visual_card',
+                    compact: true,
+                    label: 'Nghe AI đọc',
+                    segmentsBuilder: () => lines,
+                  ),
+                ],
+              ),
+            ),
+            const Divider(),
+            Expanded(
+              child: ListView.separated(
+                controller: scrollCtrl,
+                padding: const EdgeInsets.all(16),
+                itemCount: lines.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                itemBuilder: (ctx, i) {
+                  final line = lines[i].trim();
+                  final isHeading = line.endsWith(':') || line.startsWith('#') || (line.length < 60 && i == 0);
+                  return Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: isHeading ? AppTheme.blushPink : const Color(0xFFFFFDF9),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: isHeading ? AppTheme.blushBorder : AppTheme.borderGray),
+                    ),
+                    child: SelectableText(
+                      line.replaceAll(RegExp(r'^#+\s*'), ''),
+                      style: TextStyle(
+                        fontSize: isHeading ? 15 : 14.5,
+                        fontWeight: isHeading ? FontWeight.w800 : FontWeight.w500,
+                        color: isHeading ? AppTheme.primaryRed : AppTheme.textDark,
+                        height: 1.5,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildNotebookWebTab() {
+    final prompts = _buildPersonalizedPrompts();
     return Column(
       children: [
+        // Dedicated Voice-to-NotebookLM Control Dock
+        Container(
+          color: AppTheme.blushPink,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Row(
+            children: [
+              const Icon(Icons.mic, color: AppTheme.primaryRed, size: 18),
+              const SizedBox(width: 6),
+              const Expanded(
+                child: Text(
+                  'Khu vực Giọng nói → NotebookLM',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppTheme.primaryRed),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _visualizeNotebookAnswer,
+                icon: const Icon(Icons.auto_awesome_mosaic, size: 16),
+                label: const Text('Trực quan hóa', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppTheme.textDark,
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                ),
+              ),
+              IconButton(
+                icon: Icon(_showNotebookVoiceDock ? Icons.expand_less : Icons.expand_more, size: 20),
+                onPressed: () => setState(() => _showNotebookVoiceDock = !_showNotebookVoiceDock),
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
+          ),
+        ),
+        if (_showNotebookVoiceDock)
+          Container(
+            color: Colors.white,
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    ChoiceChip(
+                      label: const Text('Đặt câu hỏi', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                      selected: _notebookVoiceMode == 0,
+                      selectedColor: AppTheme.blushPink,
+                      onSelected: (_) => setState(() => _notebookVoiceMode = 0),
+                    ),
+                    const SizedBox(width: 8),
+                    ChoiceChip(
+                      label: const Text('Tạo nội dung', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                      selected: _notebookVoiceMode == 1,
+                      selectedColor: AppTheme.blushPink,
+                      onSelected: (_) => setState(() => _notebookVoiceMode = 1),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _notebookVoiceCtrl,
+                        minLines: 1,
+                        maxLines: 2,
+                        onSubmitted: _injectPromptToNotebookWeb,
+                        decoration: InputDecoration(
+                          hintText: _notebookVoiceMode == 0
+                              ? 'Nói câu hỏi để chuyển vào NotebookLM...'
+                              : 'Nói yêu cầu tạo nội dung (Podcast, Tóm tắt, FAQ)...',
+                          hintStyle: const TextStyle(fontSize: 12),
+                          suffixIcon: VoiceInputButton(controller: _notebookVoiceCtrl),
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppTheme.primaryRed,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      onPressed: () => _injectPromptToNotebookWeb(_notebookVoiceCtrl.text),
+                      child: const Text('Chuyển vào', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                SizedBox(
+                  height: 30,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: prompts.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 6),
+                    itemBuilder: (ctx, i) => ActionChip(
+                      label: Text(prompts[i], style: const TextStyle(fontSize: 11)),
+                      backgroundColor: AppTheme.creamSurface,
+                      side: BorderSide.none,
+                      padding: EdgeInsets.zero,
+                      onPressed: () {
+                        _notebookVoiceCtrl.text = prompts[i];
+                        _injectPromptToNotebookWeb(prompts[i]);
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         if (_loadingWeb)
           LinearProgressIndicator(
             value: _progress > 0 ? _progress / 100.0 : null,

@@ -63,9 +63,64 @@ class _LichNgayTotWebToolScreenState extends State<LichNgayTotWebToolScreen> {
     if (_controller == null) return;
     const js = '''
       (function() {
-        var style = document.createElement('style');
-        style.innerHTML = 'header, .header, footer, .footer, .advbox, [class*="MiddleContent"], .fb-comments, .btn-top, .top-menu, .nav-menu { display: none !important; } body { padding-top: 4px !important; background: #fff !important; } .content-left, .main-content { width: 100% !important; max-width: 100% !important; padding: 8px !important; }';
-        document.head.appendChild(style);
+        var css = `
+          header, .header, footer, .footer, .top-menu, .nav-menu, .breadcrumb,
+          .advbox, [class*="adv"], [id*="adv"], [class*="ads"], [id*="ads"],
+          [class*="banner"], [id*="banner"], [class*="MiddleContent"],
+          ins.adsbygoogle, [data-ad-client], [data-ad-slot],
+          iframe[src*="ads"], iframe[src*="doubleclick"], iframe[src*="googlesyndication"],
+          iframe[src*="facebook"], .fb-comments, .fb-like, .social-share,
+          .article-share, .entry-socal, .entry-related, .entry-tags,
+          .sidebar, .content-right, .right-content, .btn-top, .popup, .modal-backdrop,
+          .box-app, .download-app {
+            display: none !important;
+            visibility: hidden !important;
+            height: 0 !important;
+            max-height: 0 !important;
+            overflow: hidden !important;
+            pointer-events: none !important;
+          }
+          body {
+            padding: 6px !important;
+            margin: 0 !important;
+            background: #FFFDF9 !important;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+          }
+          .main-content, .content-left, .container {
+            width: 100% !important;
+            max-width: 100% !important;
+            padding: 4px !important;
+            margin: 0 !important;
+          }
+          .box-result, .block-content, form {
+            border-radius: 12px !important;
+            background: #FFFFFF !important;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.04) !important;
+            padding: 12px !important;
+          }
+          .btn, button[type="submit"] {
+            background-color: #C8161D !important;
+            border-color: #C8161D !important;
+            border-radius: 10px !important;
+            font-weight: 700 !important;
+          }
+        `;
+        var style = document.getElementById('lnt-clean-style');
+        if (!style) {
+          style = document.createElement('style');
+          style.id = 'lnt-clean-style';
+          style.innerHTML = css;
+          document.head.appendChild(style);
+        }
+        function purgeAds() {
+          var sel = 'ins.adsbygoogle, .advbox, [class*="MiddleContent"], [data-ad-client], iframe[src*="ads"], iframe[src*="doubleclick"], iframe[src*="googlesyndication"], .content-right, .sidebar';
+          document.querySelectorAll(sel).forEach(function(el) { el.remove(); });
+        }
+        purgeAds();
+        if (!window._lntAdObserver) {
+          window._lntAdObserver = new MutationObserver(purgeAds);
+          window._lntAdObserver.observe(document.body, { childList: true, subtree: true });
+        }
       })();
     ''';
     try {
@@ -115,7 +170,7 @@ class _LichNgayTotWebToolScreenState extends State<LichNgayTotWebToolScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(widget.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-            const Text('Nguồn gốc: lichngaytot.com', style: TextStyle(fontSize: 10.5, color: Colors.white70)),
+            const Text('Nguồn gốc: lichngaytot.com (Đã lọc quảng cáo)', style: TextStyle(fontSize: 10.5, color: Colors.white70)),
           ],
         ),
         actions: [
