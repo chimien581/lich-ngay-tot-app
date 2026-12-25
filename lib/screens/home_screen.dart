@@ -153,7 +153,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     );
                   } else {
-                    widget.onNavigateTab(4);
+                    widget.onNavigateTab(5);
                   }
                 },
                 icon: Icon(
@@ -341,11 +341,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 _quickTool(Icons.calendar_month, 'Lịch Tháng', () => widget.onNavigateTab(1)),
                 _quickTool(Icons.event_available, 'Ngày Tốt Xấu', () => widget.onOpenCalendarDetail(_selectedDate)),
                 _quickTool(Icons.stars_rounded, 'Lá Số Tử Vi', () => widget.onNavigateTab(2)),
-                _quickTool(Icons.shield_moon_outlined, 'Xem Sao Hạn', () => widget.onNavigateTab(2)),
-                _quickTool(Icons.straighten, 'Thước Lỗ Ban', () => widget.onNavigateTab(3)),
-                _quickTool(Icons.explore_outlined, 'Hướng Nhà', () => widget.onNavigateTab(3)),
-                _quickTool(Icons.calculate_outlined, 'Thần Số Học', () => widget.onNavigateTab(3)),
-                _quickTool(Icons.menu_book_outlined, 'Văn Khấn', () => widget.onNavigateTab(4)),
+                _quickTool(Icons.psychology, 'AI Tử Vi', () => widget.onNavigateTab(3)),
+                _quickTool(Icons.straighten, 'Thước Lỗ Ban', () => widget.onNavigateTab(4)),
+                _quickTool(Icons.explore_outlined, 'Hướng Nhà', () => widget.onNavigateTab(4)),
+                _quickTool(Icons.calculate_outlined, 'Thần Số Học', () => widget.onNavigateTab(4)),
+                _quickTool(Icons.menu_book_outlined, 'Văn Khấn', () => widget.onNavigateTab(5)),
               ],
             ),
 

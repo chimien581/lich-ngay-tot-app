@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'core/theme.dart';
+import 'screens/ai_tu_vi_screen.dart';
 import 'screens/calendar_screen.dart';
 import 'screens/explore_screen.dart';
 import 'screens/home_screen.dart';
@@ -100,6 +101,7 @@ class _MainShellState extends State<MainShell> {
         initialSubTab: _calendarSubTab,
       ),
       TuViScreen(profileService: widget.profileService),
+      AiTuViScreen(profileService: widget.profileService),
       PhongThuyScreen(profileService: widget.profileService),
       ExploreScreen(
         profileService: widget.profileService,
@@ -124,12 +126,17 @@ class _MainShellState extends State<MainShell> {
           NavigationDestination(
             icon: Icon(Icons.calendar_month_outlined),
             selectedIcon: Icon(Icons.calendar_month),
-            label: 'Lịch Vạn Niên',
+            label: 'Lịch',
           ),
           NavigationDestination(
             icon: Icon(Icons.auto_awesome_outlined),
             selectedIcon: Icon(Icons.auto_awesome),
             label: 'Tử Vi',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.psychology_outlined),
+            selectedIcon: Icon(Icons.psychology),
+            label: 'AI Tử Vi',
           ),
           NavigationDestination(
             icon: Icon(Icons.explore_outlined),
