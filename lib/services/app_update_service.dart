@@ -25,7 +25,7 @@ class AppUpdateInfo {
 }
 
 class AppUpdateService {
-  static const String currentVersion = '1.1.1';
+  static const String currentVersion = '1.1.2';
   static const String githubOwner = 'chimien581';
   static const String githubRepo = 'lich-ngay-tot-app';
 
