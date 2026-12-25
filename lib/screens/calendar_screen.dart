@@ -3,6 +3,7 @@ import '../core/lunar_calendar.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
 import '../services/lichngaytot_service.dart';
+import '../widgets/voice_read_button.dart';
 
 class CalendarScreen extends StatefulWidget {
   final DateTime initialDate;
@@ -368,6 +369,21 @@ class _CalendarScreenState extends State<CalendarScreen> with SingleTickerProvid
                 child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
               ),
           ],
+        ),
+        const SizedBox(height: 10),
+        VoiceReadButton(
+          speakId: 'calendar_detail',
+          label: 'Nghe AI đọc chi tiết ngày này',
+          textBuilder: () {
+            final hd = d.hoangDaoHours.map((h) => '${h.canChi} ${h.timeRange}').join(', ');
+            return '${d.weekdayName}, ngày ${d.solarDate.day} tháng ${d.solarDate.month} năm ${d.solarDate.year}. '
+                'Âm lịch ngày ${d.lunarDate.day} tháng ${d.lunarDate.month} năm ${d.canChiYear}, ngày ${d.canChiDay}. '
+                '${d.isHoangDaoDay ? "Ngày Hoàng Đạo" : "Ngày Hắc Đạo"}, ${d.truc.name}. '
+                'Nên làm: ${d.truc.nenLam}. Kiêng cữ: ${d.truc.kiengCu}. '
+                'Tuổi xung khắc: ${d.tuoiXungKhac}. '
+                'Giờ Hoàng Đạo: $hd. '
+                'Hướng xuất hành: Hỷ thần ${d.hyThan}, Tài thần ${d.taiThan}.';
+          },
         ),
         const SizedBox(height: 12),
 

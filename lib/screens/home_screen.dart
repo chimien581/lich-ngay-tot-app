@@ -8,6 +8,7 @@ import '../services/user_profile_service.dart';
 import '../widgets/article_card.dart';
 import '../widgets/birth_profile_dialog.dart';
 import '../widgets/daily_calendar_card.dart';
+import '../widgets/voice_read_button.dart';
 import 'article_detail_screen.dart';
 import 'category_feed_screen.dart';
 import 'login_screen.dart';
@@ -260,6 +261,68 @@ class _HomeScreenState extends State<HomeScreen> {
               data: _almanac,
               onDateChanged: _onDateChanged,
               onViewDetail: () => widget.onOpenCalendarDetail(_selectedDate),
+            ),
+
+            const SizedBox(height: 12),
+
+            // AI Voice Summary Bar for Today
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    AppTheme.blushPink,
+                    AppTheme.creamSurface,
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppTheme.goldAccent.withValues(alpha: 0.45)),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: const BoxDecoration(
+                      color: AppTheme.primaryRed,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.record_voice_over, color: Colors.white, size: 18),
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Trợ lý AI Lịch Ngày Tốt',
+                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: AppTheme.textDark),
+                        ),
+                        Text(
+                          'Nghe tóm tắt ngày âm dương & giờ hoàng đạo',
+                          style: TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  VoiceReadButton(
+                    speakId: 'home_almanac',
+                    compact: true,
+                    label: 'Nghe AI',
+                    textBuilder: () {
+                      final d = _almanac;
+                      final hd = d.hoangDaoHours.map((h) => '${h.canChi} ${h.timeRange}').join(', ');
+                      return '${d.weekdayName}, ngày ${d.solarDate.day} tháng ${d.solarDate.month} năm ${d.solarDate.year}. '
+                          'Âm lịch là ngày ${d.lunarDate.day} tháng ${d.lunarDate.month} năm ${d.canChiYear}, '
+                          'tháng ${d.canChiMonth}, ngày ${d.canChiDay}. '
+                          'Đây là ${d.isHoangDaoDay ? "Ngày Hoàng đạo" : "Ngày Hắc đạo"}, ${d.truc.name}. '
+                          'Tiết khí ${d.tietKhi}. '
+                          'Các giờ hoàng đạo trong ngày: $hd. '
+                          'Hướng xuất hành: Hỷ thần ${d.hyThan}, Tài thần ${d.taiThan}. '
+                          'Danh ngôn hôm nay: ${d.quote}.';
+                    },
+                  ),
+                ],
+              ),
             ),
 
             const SizedBox(height: 18),

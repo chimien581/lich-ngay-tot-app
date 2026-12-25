@@ -3,6 +3,7 @@ import '../core/theme.dart';
 import '../models/models.dart';
 import '../services/lichngaytot_service.dart';
 import '../widgets/article_card.dart';
+import '../widgets/voice_input_button.dart';
 import 'article_detail_screen.dart';
 
 class CategoryFeedScreen extends StatefulWidget {
@@ -23,6 +24,13 @@ class _CategoryFeedScreenState extends State<CategoryFeedScreen> {
   List<ArticleItem> _articles = [];
   bool _loading = true;
   String _query = '';
+  final _searchCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -62,10 +70,15 @@ class _CategoryFeedScreenState extends State<CategoryFeedScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
             child: TextField(
+              controller: _searchCtrl,
               onChanged: (v) => setState(() => _query = v.trim()),
               decoration: InputDecoration(
                 hintText: 'Tìm trong ${widget.title}...',
                 prefixIcon: const Icon(Icons.search, color: AppTheme.textMuted),
+                suffixIcon: VoiceInputButton(
+                  controller: _searchCtrl,
+                  onRecognized: (v) => setState(() => _query = v.trim()),
+                ),
                 filled: true,
                 fillColor: Colors.white,
                 contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 12),

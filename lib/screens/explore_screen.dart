@@ -5,6 +5,7 @@ import '../services/auth_service.dart';
 import '../services/lichngaytot_service.dart';
 import '../services/user_profile_service.dart';
 import '../widgets/birth_profile_dialog.dart';
+import '../widgets/voice_read_button.dart';
 import 'category_feed_screen.dart';
 import 'login_screen.dart';
 
@@ -277,7 +278,20 @@ class ExploreScreen extends StatelessWidget {
                   builder: (ctx) => AlertDialog(
                     title: Text(pr['title']!, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
                     content: SingleChildScrollView(
-                      child: Text(pr['body']!, style: const TextStyle(fontSize: 14, height: 1.5)),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          VoiceReadButton(
+                            speakId: 'prayer_${pr['title']}',
+                            compact: true,
+                            label: 'Nghe AI đọc văn khấn',
+                            textBuilder: () => '${pr['title']}. ${pr['body']}',
+                          ),
+                          const SizedBox(height: 10),
+                          Text(pr['body']!, style: const TextStyle(fontSize: 14, height: 1.5)),
+                        ],
+                      ),
                     ),
                     actions: [
                       TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Đóng')),

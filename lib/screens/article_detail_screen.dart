@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
 import '../services/lichngaytot_service.dart';
+import '../widgets/voice_read_button.dart';
 
 class ArticleDetailScreen extends StatefulWidget {
   final ArticleItem article;
@@ -42,6 +43,25 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
           style: const TextStyle(fontSize: 16),
         ),
         actions: [
+          if (_detail != null)
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Center(
+                child: VoiceReadButton(
+                  speakId: 'article_${widget.article.url}',
+                  compact: true,
+                  label: 'Nghe đọc',
+                  textBuilder: () {
+                    final d = _detail!;
+                    final body = d.blocks
+                        .where((b) => b.type != ArticleBlockType.image)
+                        .map((b) => b.content)
+                        .join('. ');
+                    return '${d.title}. ${d.sapo}. $body';
+                  },
+                ),
+              ),
+            ),
           IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: _load,

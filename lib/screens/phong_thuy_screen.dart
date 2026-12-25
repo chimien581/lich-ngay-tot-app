@@ -7,6 +7,8 @@ import '../services/lichngaytot_service.dart';
 import '../services/user_profile_service.dart';
 import '../widgets/article_card.dart';
 import '../widgets/bat_quai_compass.dart';
+import '../widgets/voice_input_button.dart';
+import '../widgets/voice_read_button.dart';
 import 'article_detail_screen.dart';
 
 class PhongThuyScreen extends StatefulWidget {
@@ -175,6 +177,14 @@ class _PhongThuyScreenState extends State<PhongThuyScreen> with SingleTickerProv
                       decoration: InputDecoration(
                         labelText: 'Nhập số đo (mm)',
                         suffixText: 'mm ($cmStr cm)',
+                        suffixIcon: VoiceInputButton(
+                          controller: _mmCtrl,
+                          onRecognized: (v) {
+                            final digits = v.replaceAll(RegExp(r'[^0-9]'), '');
+                            final parsed = double.tryParse(digits);
+                            if (parsed != null) _updateMm(parsed);
+                          },
+                        ),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                       ),
@@ -796,19 +806,21 @@ class _PhongThuyScreenState extends State<PhongThuyScreen> with SingleTickerProv
               const SizedBox(height: 12),
               TextField(
                 controller: _numNameCtrl,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Nhập họ tên khai sinh *',
-                  border: OutlineInputBorder(),
-                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  suffixIcon: VoiceInputButton(controller: _numNameCtrl),
+                  border: const OutlineInputBorder(),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
               ),
               const SizedBox(height: 10),
               TextField(
                 controller: _numNickCtrl,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Nhập tên thường dùng (nếu có)',
-                  border: OutlineInputBorder(),
-                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  suffixIcon: VoiceInputButton(controller: _numNickCtrl),
+                  border: const OutlineInputBorder(),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
               ),
               const SizedBox(height: 10),
@@ -858,10 +870,11 @@ class _PhongThuyScreenState extends State<PhongThuyScreen> with SingleTickerProv
               if (_checkCouple) ...[
                 TextField(
                   controller: _partnerNameCtrl,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Họ tên người yêu / vợ / chồng',
-                    border: OutlineInputBorder(),
-                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    suffixIcon: VoiceInputButton(controller: _partnerNameCtrl),
+                    border: const OutlineInputBorder(),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -940,6 +953,18 @@ class _PhongThuyScreenState extends State<PhongThuyScreen> with SingleTickerProv
                 Text(
                   _numReport!.isFromWeb ? 'Dữ liệu trực tiếp từ lichngaytot.com' : 'Chế độ ngoại tuyến',
                   style: const TextStyle(color: Colors.white70, fontSize: 11),
+                ),
+                const SizedBox(height: 10),
+                VoiceReadButton(
+                  speakId: 'numerology_report',
+                  compact: true,
+                  label: 'Nghe AI đọc luận giải',
+                  textBuilder: () {
+                    final r = _numReport!;
+                    final idxStr = r.indices.map((e) => '${e.label} ${e.value}').join(', ');
+                    final bodyStr = r.blocks.take(12).map((b) => b.content).join('. ');
+                    return '${r.fullName}. ${r.birthDateText}. Số chủ đạo là ${r.mainNumber}. $idxStr. $bodyStr';
+                  },
                 ),
               ],
             ),

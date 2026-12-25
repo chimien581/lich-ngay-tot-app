@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
 import '../services/user_profile_service.dart';
+import 'voice_input_button.dart';
 
 Future<void> showBirthProfileDialog(
   BuildContext context,
@@ -62,6 +63,7 @@ Future<void> showBirthProfileDialog(
                   controller: nameCtrl,
                   decoration: InputDecoration(
                     labelText: 'Họ và tên (tùy chọn)',
+                    suffixIcon: VoiceInputButton(controller: nameCtrl),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                   ),

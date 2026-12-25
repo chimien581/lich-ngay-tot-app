@@ -5,6 +5,8 @@ import '../models/models.dart';
 import '../services/lichngaytot_service.dart';
 import '../services/user_profile_service.dart';
 import '../widgets/article_card.dart';
+import '../widgets/voice_input_button.dart';
+import '../widgets/voice_read_button.dart';
 import 'article_detail_screen.dart';
 
 class TuViScreen extends StatefulWidget {
@@ -270,10 +272,11 @@ class _TuViScreenState extends State<TuViScreen> with SingleTickerProviderStateM
               const SizedBox(height: 12),
               TextField(
                 controller: _nameCtrl,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Họ và Tên',
-                  border: OutlineInputBorder(),
-                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  suffixIcon: VoiceInputButton(controller: _nameCtrl),
+                  border: const OutlineInputBorder(),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
               ),
               const SizedBox(height: 10),
@@ -377,6 +380,18 @@ class _TuViScreenState extends State<TuViScreen> with SingleTickerProviderStateM
                 _row('An Mệnh - Thân', _laSoResult!['cungMenhThan']!),
                 _row('Quái mệnh', _laSoResult!['quaiMenh']!),
                 _row('Vận hạn', _laSoResult!['vanHan']!),
+                const SizedBox(height: 10),
+                VoiceReadButton(
+                  speakId: 'laso_tuvi',
+                  label: 'Nghe AI đọc lá số',
+                  textBuilder: () => 'Thiên bàn lá số ${_laSoResult!['hoTen']}. '
+                      'Âm lịch ${_laSoResult!['amLich']}. '
+                      'Tứ trụ: ${_laSoResult!['tuTru']}. '
+                      'Bản mệnh ${_laSoResult!['banMenh']}. '
+                      '${_laSoResult!['cungMenhThan']}. '
+                      'Quái mệnh ${_laSoResult!['quaiMenh']}. '
+                      '${_laSoResult!['vanHan']}.',
+                ),
               ],
             ),
           ),
