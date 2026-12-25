@@ -41,7 +41,7 @@ class LichNgayTotApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Lịch Ngày Tốt',
+      title: 'Tử Vi Phong Thuỷ',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       home: MainShell(profileService: profileService, authService: authService),
