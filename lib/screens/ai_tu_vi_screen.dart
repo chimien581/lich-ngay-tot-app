@@ -11,6 +11,7 @@ import '../services/voice_service.dart';
 import '../widgets/birth_profile_dialog.dart';
 import '../widgets/voice_input_button.dart';
 import '../widgets/voice_read_button.dart';
+import '../widgets/voice_settings_dialog.dart';
 
 class _ChatMessage {
   final bool isUser;
@@ -51,9 +52,13 @@ class _AiTuViScreenState extends State<AiTuViScreen> with SingleTickerProviderSt
   int _progress = 0;
   bool _waitingReply = false;
   bool _showNotebookVoiceDock = true;
+  bool _showReaderPanel = false;
   int _notebookVoiceMode = 0; // 0: Đặt câu hỏi, 1: Tạo nội dung
   final TextEditingController _notebookVoiceCtrl = TextEditingController();
   final List<_ChatMessage> _messages = [];
+  List<String> _readerLines = [];
+  final Map<int, GlobalKey> _readerLineKeys = {};
+  int? _lastReaderSeg;
 
   @override
   void initState() {
@@ -61,6 +66,7 @@ class _AiTuViScreenState extends State<AiTuViScreen> with SingleTickerProviderSt
     _tabController = TabController(length: 2, vsync: this);
     widget.profileService.addListener(_onProfileChanged);
     widget.authService.addListener(_onProfileChanged);
+    VoiceService.instance.addListener(_onReaderVoiceTick);
     _initWelcomeMessage();
 
     if (WebViewPlatform.instance != null) {
@@ -91,6 +97,7 @@ class _AiTuViScreenState extends State<AiTuViScreen> with SingleTickerProviderSt
 
   @override
   void dispose() {
+    VoiceService.instance.removeListener(_onReaderVoiceTick);
     widget.profileService.removeListener(_onProfileChanged);
     widget.authService.removeListener(_onProfileChanged);
     _tabController.dispose();
@@ -262,6 +269,29 @@ class _AiTuViScreenState extends State<AiTuViScreen> with SingleTickerProviderSt
     }
   }
 
+  void _onReaderVoiceTick() {
+    if (!mounted) return;
+    final voice = VoiceService.instance;
+    if (voice.activeSpeakId == 'notebook_web_answer' && voice.currentSegmentIndex != null) {
+      final segIdx = voice.currentSegmentIndex!;
+      if (segIdx != _lastReaderSeg) {
+        _lastReaderSeg = segIdx;
+        final keyCtx = _readerLineKeys[segIdx]?.currentContext;
+        if (keyCtx != null) {
+          Scrollable.ensureVisible(
+            keyCtx,
+            duration: const Duration(milliseconds: 300),
+            alignment: 0.3,
+          );
+        }
+      }
+      setState(() {});
+    } else if (_lastReaderSeg != null) {
+      _lastReaderSeg = null;
+      setState(() {});
+    }
+  }
+
   Future<void> _speakLatestNotebookWebAnswer() async {
     final voice = VoiceService.instance;
     if (voice.isSpeaking && voice.activeSpeakId == 'notebook_web_answer') {
@@ -283,7 +313,32 @@ class _AiTuViScreenState extends State<AiTuViScreen> with SingleTickerProviderSt
         .map((e) => e.trim())
         .where((e) => e.isNotEmpty)
         .toList();
+    setState(() {
+      _readerLines = segments;
+      _readerLineKeys.clear();
+      _showReaderPanel = true;
+    });
     await voice.speakSegments(segments, id: 'notebook_web_answer');
+  }
+
+  Future<void> _toggleReaderPanel() async {
+    if (_showReaderPanel) {
+      setState(() => _showReaderPanel = false);
+      return;
+    }
+    final text = await _extractLatestNotebookAnswer();
+    if (!mounted) return;
+    if (text == null || text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Chưa có câu trả lời gần nhất trên NotebookLM.')),
+      );
+      return;
+    }
+    setState(() {
+      _readerLines = text.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+      _readerLineKeys.clear();
+      _showReaderPanel = true;
+    });
   }
 
   String _buildLocalPersonalizedFallback(String question) {
@@ -471,7 +526,75 @@ class _AiTuViScreenState extends State<AiTuViScreen> with SingleTickerProviderSt
                 child: Icon(Icons.person, size: 18),
               ),
               const SizedBox(width: 10),
-              Expanded(
+              if (_showReaderPanel && _readerLines.isNotEmpty)
+          Container(
+            height: 220,
+            decoration: const BoxDecoration(
+              color: Color(0xFFFFFDF9),
+              border: Border(bottom: BorderSide(color: AppTheme.goldAccent, width: 1.5)),
+            ),
+            child: Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  color: AppTheme.creamSurface,
+                  child: Row(
+                    children: [
+                      const Icon(Icons.record_voice_over, size: 15, color: AppTheme.primaryRed),
+                      const SizedBox(width: 6),
+                      const Expanded(
+                        child: Text(
+                          'Câu trả lời gần nhất',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppTheme.primaryRed),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: () => setState(() => _showReaderPanel = false),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    padding: const EdgeInsets.all(10),
+                    itemCount: _readerLines.length,
+                    itemBuilder: (ctx, i) {
+                      final activeSeg = VoiceService.instance.activeSpeakId == 'notebook_web_answer'
+                          ? VoiceService.instance.currentSegmentIndex
+                          : null;
+                      final isCurrent = activeSeg == i;
+                      final key = _readerLineKeys.putIfAbsent(i, () => GlobalKey());
+                      return AnimatedContainer(
+                        key: key,
+                        duration: const Duration(milliseconds: 200),
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: isCurrent ? const Color(0xFFFFF3C4) : Colors.white,
+                          borderRadius: BorderRadius.circular(8),
+                          border: isCurrent
+                              ? const Border(left: BorderSide(color: AppTheme.primaryRed, width: 3.5))
+                              : Border.all(color: AppTheme.borderGray),
+                        ),
+                        child: SelectableText(
+                          _readerLines[i],
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            height: 1.45,
+                            fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
+                            color: AppTheme.textDark,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        Expanded(
                 child: Text(
                   identity ?? 'Chưa cài đặt ngày sinh — Nhấn để cá nhân hóa theo tuổi',
                   style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.textDark),
@@ -493,6 +616,74 @@ class _AiTuViScreenState extends State<AiTuViScreen> with SingleTickerProviderSt
         ),
 
         // Chat Messages Area (Spacious, Easy to Read)
+        if (_showReaderPanel && _readerLines.isNotEmpty)
+          Container(
+            height: 220,
+            decoration: const BoxDecoration(
+              color: Color(0xFFFFFDF9),
+              border: Border(bottom: BorderSide(color: AppTheme.goldAccent, width: 1.5)),
+            ),
+            child: Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  color: AppTheme.creamSurface,
+                  child: Row(
+                    children: [
+                      const Icon(Icons.record_voice_over, size: 15, color: AppTheme.primaryRed),
+                      const SizedBox(width: 6),
+                      const Expanded(
+                        child: Text(
+                          'Câu trả lời gần nhất',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppTheme.primaryRed),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: () => setState(() => _showReaderPanel = false),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    padding: const EdgeInsets.all(10),
+                    itemCount: _readerLines.length,
+                    itemBuilder: (ctx, i) {
+                      final activeSeg = VoiceService.instance.activeSpeakId == 'notebook_web_answer'
+                          ? VoiceService.instance.currentSegmentIndex
+                          : null;
+                      final isCurrent = activeSeg == i;
+                      final key = _readerLineKeys.putIfAbsent(i, () => GlobalKey());
+                      return AnimatedContainer(
+                        key: key,
+                        duration: const Duration(milliseconds: 200),
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: isCurrent ? const Color(0xFFFFF3C4) : Colors.white,
+                          borderRadius: BorderRadius.circular(8),
+                          border: isCurrent
+                              ? const Border(left: BorderSide(color: AppTheme.primaryRed, width: 3.5))
+                              : Border.all(color: AppTheme.borderGray),
+                        ),
+                        child: SelectableText(
+                          _readerLines[i],
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            height: 1.45,
+                            fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
+                            color: AppTheme.textDark,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
         Expanded(
           child: ListView.builder(
             controller: _chatScrollCtrl,
@@ -624,7 +815,75 @@ class _AiTuViScreenState extends State<AiTuViScreen> with SingleTickerProviderSt
           padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
           child: Row(
             children: [
-              Expanded(
+              if (_showReaderPanel && _readerLines.isNotEmpty)
+          Container(
+            height: 220,
+            decoration: const BoxDecoration(
+              color: Color(0xFFFFFDF9),
+              border: Border(bottom: BorderSide(color: AppTheme.goldAccent, width: 1.5)),
+            ),
+            child: Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  color: AppTheme.creamSurface,
+                  child: Row(
+                    children: [
+                      const Icon(Icons.record_voice_over, size: 15, color: AppTheme.primaryRed),
+                      const SizedBox(width: 6),
+                      const Expanded(
+                        child: Text(
+                          'Câu trả lời gần nhất',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppTheme.primaryRed),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: () => setState(() => _showReaderPanel = false),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    padding: const EdgeInsets.all(10),
+                    itemCount: _readerLines.length,
+                    itemBuilder: (ctx, i) {
+                      final activeSeg = VoiceService.instance.activeSpeakId == 'notebook_web_answer'
+                          ? VoiceService.instance.currentSegmentIndex
+                          : null;
+                      final isCurrent = activeSeg == i;
+                      final key = _readerLineKeys.putIfAbsent(i, () => GlobalKey());
+                      return AnimatedContainer(
+                        key: key,
+                        duration: const Duration(milliseconds: 200),
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: isCurrent ? const Color(0xFFFFF3C4) : Colors.white,
+                          borderRadius: BorderRadius.circular(8),
+                          border: isCurrent
+                              ? const Border(left: BorderSide(color: AppTheme.primaryRed, width: 3.5))
+                              : Border.all(color: AppTheme.borderGray),
+                        ),
+                        child: SelectableText(
+                          _readerLines[i],
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            height: 1.45,
+                            fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
+                            color: AppTheme.textDark,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        Expanded(
                 child: TextField(
                   controller: _questionCtrl,
                   minLines: 1,
@@ -757,7 +1016,75 @@ class _AiTuViScreenState extends State<AiTuViScreen> with SingleTickerProviderSt
               ),
             ),
             const Divider(),
-            Expanded(
+            if (_showReaderPanel && _readerLines.isNotEmpty)
+          Container(
+            height: 220,
+            decoration: const BoxDecoration(
+              color: Color(0xFFFFFDF9),
+              border: Border(bottom: BorderSide(color: AppTheme.goldAccent, width: 1.5)),
+            ),
+            child: Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  color: AppTheme.creamSurface,
+                  child: Row(
+                    children: [
+                      const Icon(Icons.record_voice_over, size: 15, color: AppTheme.primaryRed),
+                      const SizedBox(width: 6),
+                      const Expanded(
+                        child: Text(
+                          'Câu trả lời gần nhất',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppTheme.primaryRed),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: () => setState(() => _showReaderPanel = false),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    padding: const EdgeInsets.all(10),
+                    itemCount: _readerLines.length,
+                    itemBuilder: (ctx, i) {
+                      final activeSeg = VoiceService.instance.activeSpeakId == 'notebook_web_answer'
+                          ? VoiceService.instance.currentSegmentIndex
+                          : null;
+                      final isCurrent = activeSeg == i;
+                      final key = _readerLineKeys.putIfAbsent(i, () => GlobalKey());
+                      return AnimatedContainer(
+                        key: key,
+                        duration: const Duration(milliseconds: 200),
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: isCurrent ? const Color(0xFFFFF3C4) : Colors.white,
+                          borderRadius: BorderRadius.circular(8),
+                          border: isCurrent
+                              ? const Border(left: BorderSide(color: AppTheme.primaryRed, width: 3.5))
+                              : Border.all(color: AppTheme.borderGray),
+                        ),
+                        child: SelectableText(
+                          _readerLines[i],
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            height: 1.45,
+                            fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
+                            color: AppTheme.textDark,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        Expanded(
               child: ListView.separated(
                 controller: scrollCtrl,
                 padding: const EdgeInsets.all(16),
@@ -810,14 +1137,21 @@ class _AiTuViScreenState extends State<AiTuViScreen> with SingleTickerProviderSt
                   style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppTheme.primaryRed),
                 ),
               ),
-              TextButton.icon(
-                onPressed: _visualizeNotebookAnswer,
-                icon: const Icon(Icons.auto_awesome_mosaic, size: 16),
-                label: const Text('Trực quan', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-                style: TextButton.styleFrom(
-                  foregroundColor: AppTheme.textDark,
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              IconButton(
+                onPressed: () => showVoiceSettingsDialog(context),
+                icon: const Icon(Icons.tune, size: 19, color: AppTheme.textDark),
+                tooltip: 'Tinh chỉnh giọng đọc',
+                visualDensity: VisualDensity.compact,
+              ),
+              IconButton(
+                onPressed: _toggleReaderPanel,
+                icon: Icon(
+                  _showReaderPanel ? Icons.article : Icons.article_outlined,
+                  size: 20,
+                  color: _showReaderPanel ? AppTheme.primaryRed : AppTheme.textDark,
                 ),
+                tooltip: 'Ẩn/hiện khung đọc câu trả lời gần nhất',
+                visualDensity: VisualDensity.compact,
               ),
               AnimatedBuilder(
                 animation: VoiceService.instance,
@@ -886,7 +1220,75 @@ class _AiTuViScreenState extends State<AiTuViScreen> with SingleTickerProviderSt
                 const SizedBox(height: 6),
                 Row(
                   children: [
-                    Expanded(
+                    if (_showReaderPanel && _readerLines.isNotEmpty)
+          Container(
+            height: 220,
+            decoration: const BoxDecoration(
+              color: Color(0xFFFFFDF9),
+              border: Border(bottom: BorderSide(color: AppTheme.goldAccent, width: 1.5)),
+            ),
+            child: Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  color: AppTheme.creamSurface,
+                  child: Row(
+                    children: [
+                      const Icon(Icons.record_voice_over, size: 15, color: AppTheme.primaryRed),
+                      const SizedBox(width: 6),
+                      const Expanded(
+                        child: Text(
+                          'Câu trả lời gần nhất',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppTheme.primaryRed),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: () => setState(() => _showReaderPanel = false),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    padding: const EdgeInsets.all(10),
+                    itemCount: _readerLines.length,
+                    itemBuilder: (ctx, i) {
+                      final activeSeg = VoiceService.instance.activeSpeakId == 'notebook_web_answer'
+                          ? VoiceService.instance.currentSegmentIndex
+                          : null;
+                      final isCurrent = activeSeg == i;
+                      final key = _readerLineKeys.putIfAbsent(i, () => GlobalKey());
+                      return AnimatedContainer(
+                        key: key,
+                        duration: const Duration(milliseconds: 200),
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: isCurrent ? const Color(0xFFFFF3C4) : Colors.white,
+                          borderRadius: BorderRadius.circular(8),
+                          border: isCurrent
+                              ? const Border(left: BorderSide(color: AppTheme.primaryRed, width: 3.5))
+                              : Border.all(color: AppTheme.borderGray),
+                        ),
+                        child: SelectableText(
+                          _readerLines[i],
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            height: 1.45,
+                            fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
+                            color: AppTheme.textDark,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        Expanded(
                       child: TextField(
                         controller: _notebookVoiceCtrl,
                         minLines: 1,
@@ -944,6 +1346,74 @@ class _AiTuViScreenState extends State<AiTuViScreen> with SingleTickerProviderSt
             color: AppTheme.goldAccent,
             backgroundColor: AppTheme.blushPink,
             minHeight: 3,
+          ),
+        if (_showReaderPanel && _readerLines.isNotEmpty)
+          Container(
+            height: 220,
+            decoration: const BoxDecoration(
+              color: Color(0xFFFFFDF9),
+              border: Border(bottom: BorderSide(color: AppTheme.goldAccent, width: 1.5)),
+            ),
+            child: Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  color: AppTheme.creamSurface,
+                  child: Row(
+                    children: [
+                      const Icon(Icons.record_voice_over, size: 15, color: AppTheme.primaryRed),
+                      const SizedBox(width: 6),
+                      const Expanded(
+                        child: Text(
+                          'Câu trả lời gần nhất',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppTheme.primaryRed),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: () => setState(() => _showReaderPanel = false),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    padding: const EdgeInsets.all(10),
+                    itemCount: _readerLines.length,
+                    itemBuilder: (ctx, i) {
+                      final activeSeg = VoiceService.instance.activeSpeakId == 'notebook_web_answer'
+                          ? VoiceService.instance.currentSegmentIndex
+                          : null;
+                      final isCurrent = activeSeg == i;
+                      final key = _readerLineKeys.putIfAbsent(i, () => GlobalKey());
+                      return AnimatedContainer(
+                        key: key,
+                        duration: const Duration(milliseconds: 200),
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: isCurrent ? const Color(0xFFFFF3C4) : Colors.white,
+                          borderRadius: BorderRadius.circular(8),
+                          border: isCurrent
+                              ? const Border(left: BorderSide(color: AppTheme.primaryRed, width: 3.5))
+                              : Border.all(color: AppTheme.borderGray),
+                        ),
+                        child: SelectableText(
+                          _readerLines[i],
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            height: 1.45,
+                            fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
+                            color: AppTheme.textDark,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
           ),
         Expanded(
           child: Stack(

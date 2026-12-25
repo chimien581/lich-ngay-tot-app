@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lich_ngay_tot/core/hcg_feng_shui.dart';
 import 'package:lich_ngay_tot/core/lunar_calendar.dart';
 import 'package:lich_ngay_tot/services/app_update_service.dart';
+import 'package:lich_ngay_tot/services/voice_service.dart';
 
 void main() {
   test('24/12/2026 matches lichngaytot.com lunar & almanac values', () {
@@ -72,5 +73,12 @@ void main() {
     final huongNu = HcgFengShuiEngine.checkHuongNha(1990, false);
     expect(huongNu.quai, 'Cấn (Thổ)');
     expect(huongNu.nhom, 'Tây Tứ Mệnh');
+  });
+
+  test('VietnameseTtsNormalizer handles Roman numerals, domains & abbreviations', () {
+    expect(VietnameseTtsNormalizer.normalize('I. Tổng quan lichngaytot.com'),
+        'một la mã. Tổng quan lịch ngày tốt chấm com');
+    expect(VietnameseTtsNormalizer.normalize('II. Ngày 16 ÂL, 81 cm, 50%'),
+        'hai la mã. Ngày 16 Âm lịch, 81 xăng ti mét, 50 phần trăm');
   });
 }

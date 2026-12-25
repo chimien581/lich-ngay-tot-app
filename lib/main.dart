@@ -10,12 +10,17 @@ import 'services/app_update_service.dart';
 import 'services/auth_service.dart';
 import 'services/lichngaytot_service.dart';
 import 'services/user_profile_service.dart';
+import 'services/voice_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final profileService = UserProfileService();
   final authService = AuthService();
-  await Future.wait([profileService.load(), authService.load()]);
+  await Future.wait([
+    profileService.load(),
+    authService.load(),
+    VoiceService.instance.loadSettings(),
+  ]);
   LichNgayTotService.sessionCookie = authService.sessionCookie;
   authService.addListener(() {
     LichNgayTotService.sessionCookie = authService.sessionCookie;
