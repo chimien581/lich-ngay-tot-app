@@ -166,38 +166,97 @@ class _AiTuViScreenState extends State<AiTuViScreen> with SingleTickerProviderSt
     if (_controller == null) return null;
     const js = '''
       (function() {
-        var selectors = [
-          '[data-message-author-role="model"]',
-          '.model-response-text',
-          '.message-text',
-          '.response-content',
-          '.chat-message',
-          '.markdown',
-          '[class*="model-response"]',
-          '[class*="response"]',
-          '[role="article"]',
-          'main p'
-        ];
-        var texts = [];
-        for (var s = 0; s < selectors.length; s++) {
-          var nodes = document.querySelectorAll(selectors[s]);
-          for (var i = 0; i < nodes.length; i++) {
-            var t = (nodes[i].innerText || '').trim();
-            if (t.length > 35) texts.push(t);
+        try {
+          var sel = window.getSelection ? window.getSelection().toString().trim() : '';
+          if (sel.length > 20) return JSON.stringify({ text: sel });
+
+          function collectNodes(root, out) {
+            if (!root) return;
+            var children = root.children || [];
+            for (var i = 0; i < children.length; i++) {
+              var el = children[i];
+              var tag = (el.tagName || '').toLowerCase();
+              if (tag === 'script' || tag === 'style' || tag === 'nav' || tag === 'header' || tag === 'textarea' || tag === 'input') continue;
+              out.push(el);
+              if (el.shadowRoot) collectNodes(el.shadowRoot, out);
+              collectNodes(el, out);
+            }
           }
-          if (texts.length > 0) break;
+
+          var all = [];
+          collectNodes(document.body, all);
+
+          var prioritySelectors = [
+            'from-model-message',
+            'model-response',
+            'labs-tailwind-doc-viewer',
+            'chat-message',
+            'message-content'
+          ];
+
+          var candidates = [];
+          for (var i = 0; i < all.length; i++) {
+            var el = all[i];
+            var tag = (el.tagName || '').toLowerCase();
+            var cls = (typeof el.className === 'string') ? el.className.toLowerCase() : '';
+            var role = (el.getAttribute && el.getAttribute('data-message-author-role')) || '';
+            var isModel = role === 'model' ||
+              prioritySelectors.indexOf(tag) >= 0 ||
+              cls.indexOf('model-response') >= 0 ||
+              cls.indexOf('from-model') >= 0 ||
+              cls.indexOf('response-content') >= 0 ||
+              cls.indexOf('message-text') >= 0 ||
+              cls.indexOf('chat-message') >= 0 ||
+              cls.indexOf('markdown') >= 0;
+            if (isModel) {
+              var t = (el.innerText || el.textContent || '').trim();
+              if (t.length > 30) candidates.push(t);
+            }
+          }
+
+          if (candidates.length > 0) {
+            return JSON.stringify({ text: candidates[candidates.length - 1] });
+          }
+
+          // Fallback: scan visible paragraph/article blocks in the right/center area (skipping left source list & buttons)
+          var blocks = [];
+          for (var j = 0; j < all.length; j++) {
+            var b = all[j];
+            var bTag = (b.tagName || '').toLowerCase();
+            if (bTag === 'p' || bTag === 'article' || bTag === 'li' || bTag === 'div') {
+              if (b.children && b.children.length > 4) continue;
+              var rect = b.getBoundingClientRect ? b.getBoundingClientRect() : null;
+              if (rect && rect.height === 0) continue;
+              var txt = (b.innerText || '').trim();
+              if (txt.length > 45 && txt.indexOf('NotebookLM') !== 0) {
+                blocks.push(txt);
+              }
+            }
+          }
+
+          if (blocks.length > 0) {
+            var tail = blocks.slice(-5).join('\\n\\n');
+            return JSON.stringify({ text: tail });
+          }
+
+          // Last resort: visible text of main
+          var mainEl = document.querySelector('main') || document.body;
+          var mainTxt = (mainEl.innerText || '').trim();
+          return JSON.stringify({ text: mainTxt.length > 40 ? mainTxt : '' });
+        } catch (e) {
+          return JSON.stringify({ text: '' });
         }
-        if (texts.length === 0) return '';
-        return texts[texts.length - 1];
       })();
     ''';
     try {
       final raw = await _controller!.runJavaScriptReturningResult(js);
-      String text = raw.toString();
-      if (text.startsWith('"') && text.endsWith('"')) {
-        text = jsonDecode(text) as String;
+      String s = raw.toString().trim();
+      if (s.startsWith('"') && s.endsWith('"')) {
+        s = jsonDecode(s) as String;
       }
-      return text.trim().isEmpty ? null : text.trim();
+      final map = jsonDecode(s) as Map<String, dynamic>;
+      final text = (map['text'] as String? ?? '').trim();
+      return text.isEmpty ? null : text;
     } catch (_) {
       return null;
     }
