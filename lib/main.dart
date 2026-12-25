@@ -101,7 +101,10 @@ class _MainShellState extends State<MainShell> {
         initialSubTab: _calendarSubTab,
       ),
       TuViScreen(profileService: widget.profileService),
-      AiTuViScreen(profileService: widget.profileService),
+      AiTuViScreen(
+        profileService: widget.profileService,
+        authService: widget.authService,
+      ),
       PhongThuyScreen(profileService: widget.profileService),
       ExploreScreen(
         profileService: widget.profileService,
