@@ -41,7 +41,7 @@ class AiTuViScreen extends StatefulWidget {
 
 class _AiTuViScreenState extends State<AiTuViScreen> with SingleTickerProviderStateMixin {
   static const String notebookUrl =
-      'https://notebook.google.com/notebook/ad66bde3-8c0e-47c0-9a88-8e46340dbe24';
+      'https://notebook.google.com/notebook/0fed078e-657d-48fa-afc1-2b0401b7cf1c';
 
   late TabController _tabController;
   WebViewController? _controller;
