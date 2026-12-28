@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -1419,7 +1421,14 @@ class _AiTuViScreenState extends State<AiTuViScreen> with SingleTickerProviderSt
           child: Stack(
             children: [
               _controller != null
-                  ? WebViewWidget(controller: _controller!)
+                  ? WebViewWidget(
+                      controller: _controller!,
+                      gestureRecognizers: {
+                        Factory<VerticalDragGestureRecognizer>(
+                          () => VerticalDragGestureRecognizer(),
+                        ),
+                      },
+                    )
                   : const Center(
                       child: Text(
                         'NotebookLM AI Tử Vi sẵn sàng trên thiết bị Android.',

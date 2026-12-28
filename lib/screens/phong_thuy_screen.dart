@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../core/hcg_feng_shui.dart';
@@ -642,7 +644,16 @@ class _OriginalThanSoHocViewState extends State<_OriginalThanSoHocView> {
           .fb-comments, .social-share, .sidebar, .content-right, .btn-top, .box-app {
             display: none !important;
           }
-          body { padding: 4px !important; margin: 0 !important; background: #FFFDF9 !important; }
+          html, body {
+            padding: 4px !important;
+            margin: 0 !important;
+            background: #FFFDF9 !important;
+            overflow-y: auto !important;
+            overflow-x: hidden !important;
+            height: auto !important;
+            -webkit-overflow-scrolling: touch !important;
+            touch-action: pan-y !important;
+          }
           .main-content, .content-left, .container { width: 100% !important; max-width: 100% !important; padding: 4px !important; }
         `;
         var style = document.getElementById('tsh-clean-style');
@@ -759,7 +770,14 @@ class _OriginalThanSoHocViewState extends State<_OriginalThanSoHocView> {
           ),
         Expanded(
           child: _controller != null
-              ? WebViewWidget(controller: _controller!)
+              ? WebViewWidget(
+                  controller: _controller!,
+                  gestureRecognizers: {
+                    Factory<VerticalDragGestureRecognizer>(
+                      () => VerticalDragGestureRecognizer(),
+                    ),
+                  },
+                )
               : const Center(
                   child: Text('Thần Số Học nguyên bản lichngaytot.com sẵn sàng trên Android.'),
                 ),
